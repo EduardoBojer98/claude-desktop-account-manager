@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -31,6 +32,25 @@ MAX_JSON = 2 * 1024 * 1024
 TIMEOUT = 15
 VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
 SHA_RE = re.compile(r"^([0-9a-fA-F]{64})(?:\s+\*?(\S+))?\s*$")
+
+# A bundled OpenSSL looks for CA certificates where its build system keeps them (Ubuntu: /usr/lib/ssl).
+# Other distributions keep them elsewhere, so fall back to the usual system bundles.
+CA_FILES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem",
+            "/etc/ssl/cert.pem")
+
+
+def ssl_context(paths=None, candidates=CA_FILES) -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    d = paths or ssl.get_default_verify_paths()
+    if not d.cafile and not d.capath:  # both None when the compiled-in locations don't exist
+        f = next((f for f in candidates if os.path.isfile(f)), None)
+        if f:
+            ctx.load_verify_locations(cafile=f)
+    return ctx
+
+
+def urlopen(request, timeout: float = TIMEOUT):
+    return urllib.request.urlopen(request, timeout=timeout, context=ssl_context())
 
 
 class UpdateError(Exception):
@@ -138,7 +158,7 @@ def _request(url: str, accept: str):
                                                 "X-GitHub-Api-Version": "2022-11-28"})
 
 
-def fetch_releases(opener=urllib.request.urlopen, timeout: float = TIMEOUT) -> list:
+def fetch_releases(opener=urlopen, timeout: float = TIMEOUT) -> list:
     try:
         with opener(_request(API, "application/vnd.github+json"), timeout=timeout) as r:
             body = r.read(MAX_JSON + 1)
@@ -190,7 +210,7 @@ class CheckResult:
             return None
 
 
-def check(current: str = __version__, include_prereleases: bool = False, opener=urllib.request.urlopen,
+def check(current: str = __version__, include_prereleases: bool = False, opener=urlopen,
           clock=time.time) -> CheckResult:
     try:
         rel = pick(fetch_releases(opener), include_prereleases)
@@ -244,7 +264,7 @@ def _open_https(opener, url: str, timeout: float):
     return r
 
 
-def expected_sha256(release: Release, opener=urllib.request.urlopen, timeout: float = TIMEOUT) -> str:
+def expected_sha256(release: Release, opener=urlopen, timeout: float = TIMEOUT) -> str:
     if release.checksum is None:
         raise UpdateError("no_asset", "This release has no checksum file, so its download can't be verified.")
     with _open_https(opener, release.checksum.url, timeout) as r:
@@ -255,7 +275,7 @@ def expected_sha256(release: Release, opener=urllib.request.urlopen, timeout: fl
     return m.group(1).lower()
 
 
-def download(release: Release, folder: Path, opener=urllib.request.urlopen, timeout: float = TIMEOUT,
+def download(release: Release, folder: Path, opener=urlopen, timeout: float = TIMEOUT,
              progress=None) -> Path:
     """Download and verify the AppImage into folder. Nothing but the verified file is left behind."""
     a = release.appimage

@@ -41,7 +41,7 @@ class Updates(QObject):
     def __init__(self, settings, config_dir: Path, opener=None, clock=time.time, start_timers=True):
         super().__init__()
         self.settings, self.clock = settings, clock
-        self.opener = opener or U.urllib.request.urlopen
+        self.opener = opener or U.urlopen
         self.cache = U.Cache(config_dir / "update-check.json")
         self.version_check = U.version_of     # runs the verified download with --version
         self.result = self.cache.load()

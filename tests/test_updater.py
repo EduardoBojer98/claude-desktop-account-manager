@@ -296,3 +296,21 @@ class Installing(unittest.TestCase):
         r = U.install(self.new, self.target, "0.2.0", check_version=lambda p: "0.2.0")
         self.assertFalse(r.ok)
         self.assertEqual(self.target.read_bytes(), APPIMAGE + b"old")
+
+
+SYSTEM_CA = next((f for f in U.CA_FILES if os.path.isfile(f)), None)
+
+
+@unittest.skipUnless(SYSTEM_CA, "a system CA bundle")
+class Certificates(unittest.TestCase):
+    """An AppImage built on Ubuntu carries an OpenSSL that looks in /usr/lib/ssl, which other distributions lack."""
+
+    def test_falls_back_to_the_system_bundle_when_the_built_in_locations_are_missing(self):
+        missing = mock.Mock(cafile=None, capath=None)
+        ctx = U.ssl_context(missing, ("/nonexistent/ca.pem", SYSTEM_CA))
+        self.assertGreater(ctx.cert_store_stats()["x509_ca"], 0)
+
+    def test_requests_use_that_context(self):
+        with mock.patch.object(U.urllib.request, "urlopen") as op:
+            U.urlopen("https://example.invalid", timeout=3)
+        self.assertIsInstance(op.call_args.kwargs["context"], U.ssl.SSLContext)
