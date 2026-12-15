@@ -4,7 +4,7 @@
 
 <h1 align="center">Duolune</h1>
 
-<p align="center"><strong>Two accounts. One seamless desktop companion.</strong></p>
+<p align="center"><strong>All your accounts. One seamless desktop companion.</strong></p>
 
 <p align="center">
   <a href="https://github.com/EduardoBojer98/duolune/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/EduardoBojer98/duolune?label=release"></a>
@@ -13,8 +13,8 @@
   <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-informational">
 </p>
 
-Duolune is a desktop companion for people who use more than one Claude Desktop account. It keeps a profile for
-each account, shows which one Claude Desktop is on, walks you through switching, brings your Claude Code
+Duolune is a desktop companion for people who use two or more Claude Desktop accounts. There is no fixed limit on
+how many. It keeps a profile for each account, shows which one Claude Desktop is on, walks you through switching, brings your Claude Code
 sessions along, and makes a verified backup before it changes anything.
 
 **Version 0.1.0** · **Linux** (tested on Arch Linux with Hyprland and Quickshell) · Windows and macOS are not
@@ -38,7 +38,7 @@ never signs you in or out. A switch goes like this:
 
 ## Features
 
-- **Account profiles:** a name, colour, icon, description and email label for each account. Reorder them and
+- **Account profiles** for as many accounts as you use: a name, colour, icon, description and email label for each. Reorder them and
   pick a default. A profile is linked to an account only when Claude Desktop reports that account.
 - **Account detection:** the account Claude Desktop last recorded, and every account seen on this computer.
 - **Guided switching** with a step-by-step progress window. You can cancel at any time, and Duolune always asks
