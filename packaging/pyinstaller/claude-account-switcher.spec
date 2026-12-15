@@ -19,6 +19,11 @@ a = Analysis(
               "PySide6.QtCharts", "PySide6.QtDataVisualization", "PySide6.QtPdf", "tkinter"],
     noarchive=False,
 )
+# Use the system's C++ runtime, as AppImages usually do: the system's graphics drivers load into this process and
+# need a runtime at least as new as their own (Arch's Mesa failed to load with Ubuntu 22.04's, so no window).
+# Any system new enough for the build's glibc has a runtime at least as new as the build machine's.
+SYSTEM_LIBS = ("libstdc++.so.6", "libgcc_s.so.1")
+a.binaries = [b for b in a.binaries if Path(b[0]).name not in SYSTEM_LIBS]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=name, console=False,
           icon=str(icon) if icon else None)

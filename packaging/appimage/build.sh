@@ -15,6 +15,9 @@ appdir="$root/build/AppDir"
 rm -rf "$appdir"
 mkdir -p "$appdir/usr/lib" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/scalable/apps"
 cp -a "dist/$name" "$appdir/usr/lib/$name"
+if compgen -G "$appdir/usr/lib/$name/_internal/libstdc++.so*" > /dev/null; then
+  echo "libstdc++ must not be bundled (see the PyInstaller spec)" >&2; exit 1
+fi
 install -m 755 packaging/appimage/AppRun "$appdir/AppRun"
 install -m 644 packaging/linux/$name.desktop "$appdir/$name.desktop"
 install -m 644 packaging/linux/$name.desktop "$appdir/usr/share/applications/$name.desktop"
