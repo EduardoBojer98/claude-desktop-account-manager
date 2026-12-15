@@ -1,12 +1,12 @@
 name: Bug report
-description: Something in Duolune doesn't work as described
+description: Something in Claude Desktop Account Manager doesn't work as described
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
         Please don't paste account or organisation UUIDs, emails, tokens or session contents.
-        Security problems go to https://github.com/EduardoBojer98/duolune/security/advisories/new instead.
+        Security problems go to https://github.com/EduardoBojer98/claude-desktop-account-manager/security/advisories/new instead.
   - type: textarea
     id: what
     attributes:
@@ -21,8 +21,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Duolune version
-      description: Settings → About, or `claude-account-switcher --version`
+      label: Account Manager version
+      description: Settings → About, or `claude-desktop-account-manager --version`
     validations:
       required: true
   - type: dropdown

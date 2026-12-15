@@ -38,7 +38,7 @@ class Base(unittest.TestCase):
         self.p.sign_in(B)
         self.svc = Services(self.p, config_dir=root / "app")
         self.quits = []
-        self.c = Controller(self.svc, lambda: self.quits.append(1), lambda: ["/usr/bin/claude-account-switcher"],
+        self.c = Controller(self.svc, lambda: self.quits.append(1), lambda: ["/usr/bin/claude-desktop-account-manager"],
                             tray_available=lambda: True, start_update_timers=False)
         self.c.refresh()
         self.addCleanup(lambda: (self.c.tray._spin.stop(), self.c.tray._flash.stop(), self.c.switch_timer.stop(),
@@ -73,7 +73,7 @@ class TrayAndWindow(Base):
         menu = self.c.tray.icon.contextMenu()
         self.assertIs(menu, self.c.tray.menu)
         labels = [a.text() for a in menu.actions()]
-        self.assertEqual(labels[0], "Open Duolune")
+        self.assertEqual(labels[0], "Open Claude Desktop Account Manager")
         for want in ("Settings…", "Quit", "Start at login"):
             self.assertIn(want, labels)
 
@@ -453,7 +453,7 @@ class UpdatesInTheWindow(QmlActions):
         up.opener = Opener(routes_for(rel))
         up.version_check = lambda p: "9.0.0"
         root = Path(self.svc.config_dir).parent
-        target = root / "apps" / "Duolune.AppImage"
+        target = root / "apps" / "Claude-Desktop-Account-Manager.AppImage"
         target.parent.mkdir()
         target.write_bytes(APPIMAGE + b"old")
         self.svc.settings.set("onboarding_done", True)
@@ -478,7 +478,7 @@ class UpdatesInTheWindow(QmlActions):
             self.wait()
             self.assertEqual(self.c.backend.updateInfo["status"], "installed", self.c.backend.updateInfo["message"])
             self.assertEqual(target.read_bytes(), APPIMAGE)
-            self.assertTrue(target.with_name("Duolune.AppImage.previous").exists())
+            self.assertTrue(target.with_name("Claude-Desktop-Account-Manager.AppImage.previous").exists())
             with mock.patch.object(UI.subprocess, "Popen") as popen:
                 self.assertEqual(self.c.backend.restartAfterUpdate(), "")
             args = popen.call_args
@@ -518,19 +518,28 @@ class UpdatesInTheWindow(QmlActions):
         from unittest import mock
         with mock.patch("switcher.ui.backend.QDesktopServices") as ds:
             self.c.backend.openUrl("https://evil.example/")
-            self.c.backend.openUrl("https://github.com/EduardoBojer98/duolune/releases")
+            self.c.backend.openUrl("https://github.com/EduardoBojer98/claude-desktop-account-manager/releases")
         self.assertEqual(ds.openUrl.call_count, 1)
 
 
 class Startup(Base):
     def test_start_at_login_starts_minimized_by_default(self):
         self.assertEqual(self.c.backend.setStartup(True), "")
-        self.assertEqual(self.p.autostart_cmd, ["/usr/bin/claude-account-switcher", "--hidden"])
+        self.assertEqual(self.p.autostart_cmd, ["/usr/bin/claude-desktop-account-manager", "--hidden"])
         self.c.backend.setSetting("launch_minimized", False)
-        self.assertEqual(self.p.autostart_cmd, ["/usr/bin/claude-account-switcher"], "entry rewritten")
+        self.assertEqual(self.p.autostart_cmd, ["/usr/bin/claude-desktop-account-manager"], "entry rewritten")
         self.assertEqual(self.c.backend.setStartup(False), "")
         self.assertFalse(self.p.autostart)
         self.assertTrue(self.c.backend.overview["startup"]["supported"])
+
+    def test_start_at_login_from_before_the_rename_is_kept_on(self):
+        self.p.take_old_autostart = lambda: True
+        c = Controller(self.svc, lambda: None, lambda: ["/usr/bin/claude-desktop-account-manager"],
+                       tray_available=lambda: True, start_update_timers=False)
+        self.addCleanup(lambda: (c.tray._spin.stop(), c.tray._flash.stop(), c.switch_timer.stop(), c.tick.stop(),
+                                 c.shutdown(), c.tray.icon.hide(), c.tray.menu.deleteLater(), c.tray.icon.deleteLater(),
+                                 c.deleteLater(), spin()))
+        self.assertEqual(self.p.autostart_cmd, ["/usr/bin/claude-desktop-account-manager", "--hidden"])
 
     def test_start_at_login_runs_the_appimage_or_frozen_build_itself(self):
         import sys
@@ -547,8 +556,8 @@ class Startup(Base):
         from switcher.platform.linux import LinuxPlatform
         root = tmpdir(self)
         lp = LinuxPlatform(home=root, env={"XDG_CONFIG_HOME": str(root / "cfg")})
-        lp.set_autostart(True, ["/home/u/.local/bin/claude-account-switcher", "--hidden"])
-        self.assertEqual(lp.autostart_command(), "/home/u/.local/bin/claude-account-switcher --hidden")
+        lp.set_autostart(True, ["/home/u/.local/bin/claude-desktop-account-manager", "--hidden"])
+        self.assertEqual(lp.autostart_command(), "/home/u/.local/bin/claude-desktop-account-manager --hidden")
         self.assertIn("XDG autostart", lp.autostart_method())
 
     def test_unsupported_platform_says_so(self):

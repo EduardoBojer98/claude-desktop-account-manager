@@ -23,8 +23,8 @@ def asset(name, size, url=None):
 
 def release(tag="v0.2.0", draft=False, prerelease=False, data=APPIMAGE, assets=None):
     v = tag.lstrip("v")
-    name = f"Duolune-{v}-x86_64.AppImage"
-    return {"tag_name": tag, "name": f"Duolune {v}", "draft": draft, "prerelease": prerelease,
+    name = f"Claude-Desktop-Account-Manager-{v}-x86_64.AppImage"
+    return {"tag_name": tag, "name": f"Claude Desktop Account Manager {v}", "draft": draft, "prerelease": prerelease,
             "body": "## Changes\n- things", "published_at": "2026-12-15T10:00:00Z",
             "html_url": f"https://github.com/{U.REPO}/releases/tag/{tag}",
             "assets": assets if assets is not None else [
@@ -95,7 +95,7 @@ class Checking(unittest.TestCase):
         self.assertEqual((r.state, r.release.version, r.checked_at), ("available", "0.2.0", 5.0))
         self.assertTrue(r.release.appimage and r.release.checksum)
         url, headers = op.calls[0]
-        self.assertTrue(url.startswith("https://api.github.com/repos/EduardoBojer98/duolune/"))
+        self.assertTrue(url.startswith("https://api.github.com/repos/EduardoBojer98/claude-desktop-account-manager/"))
         self.assertNotIn("Authorization", headers)
         self.assertEqual(set(headers), {"Accept", "User-agent", "X-github-api-version"})
 
@@ -126,11 +126,11 @@ class Checking(unittest.TestCase):
         self.assertEqual(self.run_check({U.API: urllib.error.URLError(TimeoutError())}).state, "failed")
 
     def test_assets_must_match_name_architecture_and_origin(self):
-        r = U.pick([release(assets=[asset("Duolune-0.2.0-aarch64.AppImage", 10)])])
+        r = U.pick([release(assets=[asset("Claude-Desktop-Account-Manager-0.2.0-aarch64.AppImage", 10)])])
         self.assertIsNone(r.appimage, "other architectures are never picked")
-        r = U.pick([release(assets=[asset("Duolune-0.2.0-x86_64.AppImage", 10, "https://evil.example/x")])])
+        r = U.pick([release(assets=[asset("Claude-Desktop-Account-Manager-0.2.0-x86_64.AppImage", 10, "https://evil.example/x")])])
         self.assertIsNone(r.appimage, "only this repository's release downloads")
-        r = U.pick([release(assets=[asset("Duolune-0.2.0-x86_64.AppImage", 0)])])
+        r = U.pick([release(assets=[asset("Claude-Desktop-Account-Manager-0.2.0-x86_64.AppImage", 0)])])
         self.assertIsNone(r.appimage, "a size is required")
         r = U.pick([release(assets=[])])
         self.assertEqual((r.version, r.appimage, r.checksum), ("0.2.0", None, None))
@@ -147,7 +147,7 @@ class Checking(unittest.TestCase):
         cache.save(r)
         self.assertEqual(cache.path.stat().st_mode & 0o777, 0o600)
         again = cache.load()
-        self.assertEqual((again.state, again.release.appimage.name), ("available", "Duolune-0.2.0-x86_64.AppImage"))
+        self.assertEqual((again.state, again.release.appimage.name), ("available", "Claude-Desktop-Account-Manager-0.2.0-x86_64.AppImage"))
         cache.path.write_text("garbage")
         self.assertIsNone(cache.load())
 
@@ -206,7 +206,7 @@ class Downloading(unittest.TestCase):
         self.assertEqual(e.exception.kind, "checksum")
 
     def test_invalid_url_and_https_downgrade(self):
-        self.r.appimage.url = "http://github.com/EduardoBojer98/duolune/releases/download/x"
+        self.r.appimage.url = "http://github.com/EduardoBojer98/claude-desktop-account-manager/releases/download/x"
         with self.assertRaises(U.UpdateError):
             U.download(self.r, self.dir, Opener(routes_for(self.rel)))
         r = U.pick([self.rel])
@@ -226,10 +226,10 @@ class Downloading(unittest.TestCase):
 class Installing(unittest.TestCase):
     def setUp(self):
         root = tmpdir(self)
-        self.target = root / "bin" / "claude-account-switcher"
+        self.target = root / "bin" / "claude-desktop-account-manager"
         self.target.parent.mkdir()
         self.target.write_bytes(APPIMAGE + b"old")
-        self.new = root / "Duolune-0.2.0-x86_64.AppImage"
+        self.new = root / "Claude-Desktop-Account-Manager-0.2.0-x86_64.AppImage"
         self.new.write_bytes(APPIMAGE + b"new")
         self.config = root / "config"
         self.config.mkdir()
@@ -248,7 +248,7 @@ class Installing(unittest.TestCase):
         self.assertEqual(Path(r.previous).read_bytes(), APPIMAGE + b"old")
         self.assertEqual(self.target.stat().st_mode & 0o777, 0o755)
         self.assertEqual(sorted(p.name for p in self.target.parent.iterdir()),
-                         ["claude-account-switcher", "claude-account-switcher.previous"])
+                         ["claude-desktop-account-manager", "claude-desktop-account-manager.previous"])
         self.untouched_data()
         self.assertTrue(U.roll_back(self.target).ok)
         self.assertEqual(self.target.read_bytes(), APPIMAGE + b"old")
@@ -280,13 +280,13 @@ class Installing(unittest.TestCase):
         self.assertFalse(r.ok)
         self.assertIn("unchanged", r.message)
         self.assertEqual(self.target.read_bytes(), APPIMAGE + b"old")
-        self.assertFalse(self.target.with_name(".claude-account-switcher.new").exists(), "staged copy removed")
+        self.assertFalse(self.target.with_name(".claude-desktop-account-manager.new").exists(), "staged copy removed")
         self.untouched_data()
 
     def test_leftovers_of_an_interrupted_update_are_cleaned(self):
-        self.target.with_name(".claude-account-switcher.new").write_bytes(b"half")
+        self.target.with_name(".claude-desktop-account-manager.new").write_bytes(b"half")
         self.assertTrue(U.install(self.new, self.target, "0.2.0", check_version=lambda p: "0.2.0").ok)
-        self.assertFalse(self.target.with_name(".claude-account-switcher.new").exists())
+        self.assertFalse(self.target.with_name(".claude-desktop-account-manager.new").exists())
         self.assertFalse(U.roll_back(self.target.with_name("other")).ok)
 
     @unittest.skipIf(os.geteuid() == 0, "root ignores permissions")

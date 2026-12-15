@@ -102,7 +102,7 @@ def migrate(data: dict) -> tuple[dict, bool]:
         data["schema"] = 3
         changed = True
     if version < 4:
-        # v4: the app has a fixed name (Duolune); the "Application name" setting is gone.
+        # v4: the app has a fixed name (Claude Desktop Account Manager); the "Application name" setting is gone.
         data.pop("app_display_name", None)
         data["schema"] = 4
         changed = True

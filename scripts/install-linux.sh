@@ -10,8 +10,8 @@ root="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 bin="${XDG_BIN_HOME:-$HOME/.local/bin}"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
-app_dir="$cfg/claude-account-switcher"
-name=claude-account-switcher
+app_dir="$cfg/claude-desktop-account-manager"
+name=claude-desktop-account-manager
 icons="$data/icons/hicolor"
 sizes=(16 22 24 32 48 64 128 256 512)
 py="$root/.venv/bin/python"
@@ -47,7 +47,7 @@ stop_running_app() {
   app --running 2>/dev/null && running=1
   pid="$(verified_pid)"
   [[ $running == 0 && -z "$pid" ]] && return 0
-  echo "Duolune is running${pid:+ (pid $pid)}."
+  echo "Claude Desktop Account Manager is running${pid:+ (pid $pid)}."
   if ! ask "Quit it now? A switch in progress would be cancelled and recorded."; then
     echo "Not uninstalled. Quit it from the tray (right-click > Quit), then run this again." >&2
     exit 1

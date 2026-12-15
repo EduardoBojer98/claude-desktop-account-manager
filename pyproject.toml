@@ -3,10 +3,9 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-# The package keeps its original name so existing installs, settings and paths stay valid; the product is Duolune.
-name = "claude-account-switcher"
+name = "claude-desktop-account-manager"
 dynamic = ["version"]
-description = "Duolune: a desktop companion for managing multiple Claude Desktop accounts"
+description = "Profiles, guided switching, session sync and verified backups for multiple Claude Desktop accounts"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
@@ -16,12 +15,12 @@ dependencies = ["PySide6-Essentials>=6.8"]
 classifiers = ["Operating System :: POSIX :: Linux", "Environment :: X11 Applications :: Qt"]
 
 [project.urls]
-Homepage = "https://github.com/EduardoBojer98/duolune"
-Issues = "https://github.com/EduardoBojer98/duolune/issues"
-Changelog = "https://github.com/EduardoBojer98/duolune/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/EduardoBojer98/claude-desktop-account-manager"
+Issues = "https://github.com/EduardoBojer98/claude-desktop-account-manager/issues"
+Changelog = "https://github.com/EduardoBojer98/claude-desktop-account-manager/blob/main/CHANGELOG.md"
 
 [project.scripts]
-claude-account-switcher = "switcher.ui.app:main"
+claude-desktop-account-manager = "switcher.ui.app:main"
 
 [tool.setuptools.dynamic]
 version = { attr = "switcher.__version__" }

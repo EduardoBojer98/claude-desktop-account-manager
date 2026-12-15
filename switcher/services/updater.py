@@ -1,4 +1,4 @@
-"""Update checks against Duolune's GitHub Releases. No Qt, no account data: the only request is an anonymous GET
+"""Update checks against Claude Desktop Account Manager's GitHub Releases. No Qt, no account data: the only request is an anonymous GET
 of the public release list, and downloads go to a folder you can see.
 
 Trust: the .sha256 file sits next to the AppImage in the same release, so it catches a damaged or incomplete
@@ -22,7 +22,7 @@ from pathlib import Path
 
 from switcher import __version__
 
-REPO = "EduardoBojer98/duolune"
+REPO = "EduardoBojer98/claude-desktop-account-manager"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=20"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases"
 DOWNLOAD_PREFIX = f"https://github.com/{REPO}/releases/download/"
@@ -133,7 +133,7 @@ def parse_release(item) -> Release | None:
     page = item.get("html_url") if isinstance(item.get("html_url"), str) else RELEASES_PAGE
     if not page.startswith(f"https://github.com/{REPO}/"):
         page = RELEASES_PAGE
-    name = f"Duolune-{version}-{ARCH}.AppImage"
+    name = f"Claude-Desktop-Account-Manager-{version}-{ARCH}.AppImage"
     return Release(version=version, tag=tag, name=str(item.get("name") or tag),
                    notes=str(item.get("body") or ""), published=str(item.get("published_at") or ""), page=page,
                    prerelease=bool(item.get("prerelease")), appimage=_asset(item.get("assets"), name),
@@ -154,7 +154,7 @@ def pick(items, include_prereleases: bool = False) -> Release | None:
 
 # ------------------------------------------------------------------ network
 def _request(url: str, accept: str):
-    return urllib.request.Request(url, headers={"Accept": accept, "User-Agent": f"Duolune/{__version__}",
+    return urllib.request.Request(url, headers={"Accept": accept, "User-Agent": f"claude-desktop-account-manager/{__version__}",
                                                 "X-GitHub-Api-Version": "2022-11-28"})
 
 
@@ -219,7 +219,7 @@ def check(current: str = __version__, include_prereleases: bool = False, opener=
     if rel is None:
         return CheckResult("no_release", "No release has been published yet.", clock())
     if compare(rel.version, current) > 0:
-        return CheckResult("available", f"Duolune {rel.version} is available.", clock(), rel, current)
+        return CheckResult("available", f"Claude Desktop Account Manager {rel.version} is available.", clock(), rel, current)
     return CheckResult("up_to_date", f"You have the latest version ({current}).", clock(), rel, current)
 
 
@@ -280,7 +280,7 @@ def download(release: Release, folder: Path, opener=urlopen, timeout: float = TI
     """Download and verify the AppImage into folder. Nothing but the verified file is left behind."""
     a = release.appimage
     if a is None:
-        raise UpdateError("no_asset", f"Duolune {release.version} has no Linux {ARCH} AppImage to download.")
+        raise UpdateError("no_asset", f"Claude Desktop Account Manager {release.version} has no Linux {ARCH} AppImage to download.")
     sha = expected_sha256(release, opener, timeout)
     folder.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(folder).free < a.size + 20 * 1024 * 1024:
@@ -348,7 +348,7 @@ def install(new: Path, target: Path, version: str, check_version=version_of) -> 
     """Replace the AppImage at target with the verified download new, keeping the old one as <target>.previous.
 
     The replacement is one rename in target's folder, so target is always either the old or the new file. A running
-    Duolune keeps its own copy open and goes on working until it restarts. Settings and backups are not touched.
+    Account Manager keeps its own copy open and goes on working until it restarts. Settings and backups are not touched.
     """
     if not target.is_file() or not is_appimage(target):
         return InstallResult(False, f"{target} is not an AppImage, so it can't be updated in place.")
@@ -380,7 +380,7 @@ def install(new: Path, target: Path, version: str, check_version=version_of) -> 
             os.replace(previous, target)
         return InstallResult(False, f"Could not replace {target.name}: {e.strerror or e}. The installed version "
                                     "is unchanged.")
-    return InstallResult(True, f"Duolune {version} is installed. Restart Duolune to use it.", str(previous))
+    return InstallResult(True, f"Claude Desktop Account Manager {version} is installed. Restart Account Manager to use it.", str(previous))
 
 
 def roll_back(target: Path) -> InstallResult:
@@ -388,4 +388,4 @@ def roll_back(target: Path) -> InstallResult:
     if not previous.is_file():
         return InstallResult(False, "There is no previous version to go back to.")
     os.replace(previous, target)
-    return InstallResult(True, "The previous version is back. Restart Duolune to use it.")
+    return InstallResult(True, "The previous version is back. Restart Account Manager to use it.")

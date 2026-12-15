@@ -2,7 +2,7 @@
 
 `switcher/core/engine.py` (`SwitchEngine`) is a state machine with no Qt. It advances on `tick()`: every
 500 ms while a switch runs, and on every change to Claude Desktop's files. Each transition is written to the
-log (`~/.config/claude-account-switcher/logs/switcher.log`) and to `journal.jsonl`, and is shown in the tray
+log (`~/.config/claude-desktop-account-manager/logs/switcher.log`) and to `journal.jsonl`, and is shown in the tray
 menu and the progress window.
 
 ## States
@@ -70,12 +70,12 @@ talking to there. Transcripts stay in `~/.claude`, so `claude --resume <id>` sti
 **Before you start:**
 1. In each Code-tab session you want to continue, note its id (`claude --resume <id>` works afterwards).
 2. Open **your own terminal**, not Claude Desktop's terminal panel and not a Claude session, and start the app
-   from your launcher or with `claude-account-switcher`. If it runs inside Desktop's process tree it refuses
+   from your launcher or with `claude-desktop-account-manager`. If it runs inside Desktop's process tree it refuses
    to switch, because it would be closed together with Desktop.
-3. Check it: `claude-account-switcher --status | grep -E '"inside_desktop"|"uuid"|"state"'` must show
+3. Check it: `claude-desktop-account-manager --status | grep -E '"inside_desktop"|"uuid"|"state"'` must show
    `"inside_desktop": false` and both accounts.
 4. Name both accounts (Accounts → "Found on this computer" → Name…).
-5. Optional: watch the log with `tail -f ~/.config/claude-account-switcher/logs/switcher.log`.
+5. Optional: watch the log with `tail -f ~/.config/claude-desktop-account-manager/logs/switcher.log`.
 
 **Run it:**
 1. Press Switch next to the other account on Overview (or right-click the tray icon and click it). The progress window opens at

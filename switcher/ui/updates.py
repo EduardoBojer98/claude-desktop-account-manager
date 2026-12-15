@@ -97,7 +97,7 @@ class Updates(QObject):
     def install(self) -> str:
         target = running_appimage()
         if target is None:
-            return "Duolune isn't running from an AppImage here, so install the update yourself (see the release page)."
+            return "Account Manager isn't running from an AppImage here, so install the update yourself (see the release page)."
         if self.downloaded is None:
             return "Download the update first."
         version = self.result.release.version

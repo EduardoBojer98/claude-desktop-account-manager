@@ -1,4 +1,4 @@
-# Contributing to Duolune
+# Contributing to Claude Desktop Account Manager
 
 Thanks for helping. Bug reports, fixes and small improvements are welcome.
 
@@ -7,11 +7,11 @@ Thanks for helping. Bug reports, fixes and small improvements are welcome.
 Python 3.11 or newer on Linux.
 
 ```bash
-git clone https://github.com/EduardoBojer98/duolune.git
-cd duolune
+git clone https://github.com/EduardoBojer98/claude-desktop-account-manager.git
+cd claude-desktop-account-manager
 python3 -m venv .venv
 .venv/bin/pip install "PySide6-Essentials>=6.8" pyflakes
-bin/claude-account-switcher          # run from the checkout
+bin/claude-desktop-account-manager          # run from the checkout
 ```
 
 ## Before you open a pull request

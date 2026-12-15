@@ -4,7 +4,7 @@ Settings → Advanced → Export writes a JSON file (mode 0600):
 
 ```json
 {
-  "format": "claude-account-switcher/profiles",
+  "format": "claude-desktop-account-manager/profiles",
   "version": 1,
   "app_version": "0.1.0",
   "exported": "2026-12-15T18:00:00+01:00",

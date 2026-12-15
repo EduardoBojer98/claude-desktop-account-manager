@@ -72,9 +72,9 @@ Sign-in is shown separately: **Confirmed by you** (with the time) when a switch 
 
 ## Lifecycle
 
-- Launcher / `claude-account-switcher`: opens the window. If the app is already running, it sends `show [page]`
+- Launcher / `claude-desktop-account-manager`: opens the window. If the app is already running, it sends `show [page]`
   to the running instance over the local socket. `--quit` sends `quit`; `--running` only asks.
-- The app writes its PID to `$XDG_RUNTIME_DIR/claude-account-switcher.pid` (0600) and removes it on exit, but
+- The app writes its PID to `$XDG_RUNTIME_DIR/claude-desktop-account-manager.pid` (0600) and removes it on exit, but
   only if it still holds its own PID.
 - Nothing switches or syncs at startup. A switch that was cut off by a quit or crash is recorded as such and shown
   on the next start; a cut-off restore shows a banner.

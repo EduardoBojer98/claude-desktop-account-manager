@@ -7,7 +7,7 @@ sessions after a switch. Every such change is preceded by a verified backup.
 
 ## Where backups are
 
-`~/.config/claude-account-switcher/backups/` (private to you: folders 0700, files 0600). One folder per
+`~/.config/claude-desktop-account-manager/backups/` (private to you: folders 0700, files 0600). One folder per
 backup:
 
 | File | What it is |
@@ -70,7 +70,7 @@ If the app can't run, close Claude Desktop completely and, in a terminal:
 ```bash
 cd ~/.config/Claude
 mv claude-code-sessions claude-code-sessions.before-manual-restore
-tar -xzf ~/.config/claude-account-switcher/backups/<backup>/sessions.tar.gz
+tar -xzf ~/.config/claude-desktop-account-manager/backups/<backup>/sessions.tar.gz
 ```
 
 For an older-format backup, the archive is the `claude-code-sessions-backup-<time>.tar.gz` file itself.

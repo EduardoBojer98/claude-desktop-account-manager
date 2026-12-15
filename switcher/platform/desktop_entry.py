@@ -1,7 +1,7 @@
 """Optional menu entry for the AppImage (Linux): `--install-desktop-entry` / `--remove-desktop-entry`.
 
-The entry uses the same file name as the source install (claude-account-switcher.desktop), so there is never a
-second Duolune in the menu. An entry this module did not write is left alone unless you pass --replace.
+The entry uses the same file name as the source install (claude-desktop-account-manager.desktop), so there is never a
+second Claude Desktop Account Manager in the menu. An entry this module did not write is left alone unless you pass --replace.
 """
 from __future__ import annotations
 
@@ -9,10 +9,13 @@ import os
 import shutil
 from pathlib import Path
 
+from switcher import APP_ID, OLD_APP_ID
+
 from .linux import _desktop_quote
 
-NAME = "claude-account-switcher"
-MARK = "X-Duolune-AppImage=true"
+NAME = APP_ID
+MARK = "X-Claude-Desktop-Account-Manager=true"
+OLD_MARK = "X-Duolune-AppImage=true"   # entries written by 0.1.0 (Duolune)
 SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
 
 
@@ -44,13 +47,29 @@ def install(appimage: str, appdir: str | None, replace: bool = False, env=os.env
                 copied += 1
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text("[Desktop Entry]\nType=Application\nName=Duolune\nGenericName=Claude Account Switcher\n"
+    tmp.write_text("[Desktop Entry]\nType=Application\nName=Claude Desktop Account Manager\nGenericName=Account Manager\n"
                    "Comment=Profiles and guided switching for your Claude Desktop accounts\n"
                    f"Exec={_desktop_quote(str(exe))}\nIcon={NAME}\nTerminal=false\nCategories=Utility;\n"
-                   "Keywords=claude;account;switch;profile;duolune;\nStartupWMClass=claude-account-switcher\n"
+                   f"Keywords=claude;account;switch;profile;\nStartupWMClass={NAME}\n"
                    f"SingleMainWindow=true\n{MARK}\n")
     os.replace(tmp, path)
-    return f"Menu entry written: {path} (runs {exe}); {copied} icons installed in {icons}"
+    old = _remove_old(env)
+    return f"Menu entry written: {path} (runs {exe}); {copied} icons installed in {icons}" + old
+
+
+def _remove_old(env) -> str:
+    """The 0.1.0 entry and its icons, so the menu never shows the app twice. Only an entry 0.1.0 wrote."""
+    path = _data_home(env) / "applications" / f"{OLD_APP_ID}.desktop"
+    try:
+        if OLD_MARK not in path.read_text(errors="replace"):
+            return ""
+    except OSError:
+        return ""
+    path.unlink()
+    icons = _data_home(env) / "icons" / "hicolor"
+    for rel in [f"{s}x{s}/apps/{OLD_APP_ID}.png" for s in SIZES] + [f"scalable/apps/{OLD_APP_ID}.svg"]:
+        (icons / rel).unlink(missing_ok=True)
+    return f"; removed the old entry {path.name}"
 
 
 def remove(env=os.environ) -> str:

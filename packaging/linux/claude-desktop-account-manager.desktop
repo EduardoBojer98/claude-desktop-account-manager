@@ -1,13 +1,13 @@
 [Desktop Entry]
 Type=Application
-Name=Duolune
-GenericName=Claude Account Switcher
+Name=Claude Desktop Account Manager
+GenericName=Account Manager
 Comment=Manage your Claude accounts and switch Claude Desktop between them
-Exec=claude-account-switcher
-Icon=claude-account-switcher
+Exec=claude-desktop-account-manager
+Icon=claude-desktop-account-manager
 Terminal=false
 Categories=Utility;
 Keywords=claude;account;switch;profile;
 StartupNotify=true
-StartupWMClass=claude-account-switcher
+StartupWMClass=claude-desktop-account-manager
 SingleMainWindow=true

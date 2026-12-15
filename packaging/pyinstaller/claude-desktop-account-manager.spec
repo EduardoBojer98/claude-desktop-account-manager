@@ -1,12 +1,12 @@
 # PyInstaller spec: one folder per platform, plus a .app bundle on macOS.
-# Build from the project root:  pyinstaller packaging/pyinstaller/claude-account-switcher.spec
+# Build from the project root:  pyinstaller packaging/pyinstaller/claude-desktop-account-manager.spec
 # Status: prepared, not yet built or tested (see docs/PACKAGING.md).
 import sys
 from pathlib import Path
 
 root = Path(SPECPATH).parents[1]
 ui = root / "switcher" / "ui"
-name = "claude-account-switcher"
+name = "claude-desktop-account-manager"
 icon = {"win32": root / "assets" / f"{name}.ico", "darwin": root / "assets" / f"{name}.icns"}.get(sys.platform)
 
 a = Analysis(
@@ -29,5 +29,5 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=name, console=False,
           icon=str(icon) if icon else None)
 coll = COLLECT(exe, a.binaries, a.datas, name=name)
 if sys.platform == "darwin":
-    app = BUNDLE(coll, name="Duolune.app", icon=str(icon), bundle_identifier="io.github.claude-account-switcher",
+    app = BUNDLE(coll, name="Claude Desktop Account Manager.app", icon=str(icon), bundle_identifier="io.github.claude-desktop-account-manager",
                  info_plist={"LSUIElement": False, "NSHighResolutionCapable": True})

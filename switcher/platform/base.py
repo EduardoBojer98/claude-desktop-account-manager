@@ -109,6 +109,10 @@ class Platform:
     def autostart_enabled(self) -> bool:
         raise NotImplementedError
 
+    def take_old_autostart(self) -> bool:
+        """Removes a start-at-login entry left by a version before 0.2.0; True if it was on."""
+        return False
+
     def set_autostart(self, enabled: bool, command: list[str]) -> None:
         raise NotImplementedError
 

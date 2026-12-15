@@ -6,13 +6,34 @@ import subprocess
 import socket
 from pathlib import Path
 
+from switcher import APP_ID, OLD_APP_ID
 from switcher.core.models import DesktopStatus
 from switcher.core.storage import ensure_private_dir
 
 from . import child_env
 from .base import IMPLEMENTED, NOT_IMPLEMENTED, UNVERIFIED, Capability, Platform
 
-AUTOSTART_NAME = "claude-account-switcher.desktop"
+AUTOSTART_NAME = f"{APP_ID}.desktop"
+
+
+def move_old_config(old: Path, new: Path) -> bool:
+    """Moves the settings folder of a version before 0.2.0 to the new name, once. One rename in the same folder:
+    nothing is copied, so nothing can be half-moved. Paths to it in the switch history are updated too."""
+    if new.exists() or old.is_symlink() or not old.is_dir():
+        return False
+    os.rename(old, new)
+    journal = new / "journal.jsonl"
+    try:
+        text = journal.read_text(encoding="utf-8")
+    except OSError:
+        return True
+    if f"{old}/" in text:
+        tmp = journal.with_name(".journal.jsonl.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text.replace(f"{old}/", f"{new}/"))
+        os.replace(tmp, journal)
+    return True
 
 
 def _desktop_quote(arg: str) -> str:
@@ -41,7 +62,9 @@ class LinuxPlatform(Platform):
         return self._xdg_config() / "Claude"
 
     def app_config_dir(self) -> Path:
-        return ensure_private_dir(self._xdg_config() / "claude-account-switcher")
+        new = self._xdg_config() / APP_ID
+        move_old_config(self._xdg_config() / OLD_APP_ID, new)
+        return ensure_private_dir(new)
 
     def desktop_status(self) -> DesktopStatus:
         """Chromium's SingletonLock -> '<host>-<pid>'. Can outlive a crash, so the pid must be a live claude-desktop."""
@@ -156,6 +179,16 @@ class LinuxPlatform(Platform):
             pass
         return None
 
+    def take_old_autostart(self) -> bool:
+        """Removes the entry written before 0.2.0; True if it was on, so the caller writes the new one."""
+        old = self._xdg_config() / "autostart" / f"{OLD_APP_ID}.desktop"
+        try:
+            text = old.read_text(encoding="utf-8")
+        except OSError:
+            return False
+        old.unlink()
+        return "X-GNOME-Autostart-enabled=false" not in text and "\nHidden=true" not in text
+
     def set_autostart(self, enabled: bool, command: list[str]) -> None:
         f = self._autostart_file()
         if not enabled:
@@ -163,9 +196,9 @@ class LinuxPlatform(Platform):
             return
         f.parent.mkdir(parents=True, exist_ok=True)
         exec_line = " ".join(_desktop_quote(c) for c in command)
-        f.write_text("[Desktop Entry]\nType=Application\nName=Duolune\n"
+        f.write_text("[Desktop Entry]\nType=Application\nName=Claude Desktop Account Manager\n"
                      "Comment=Tray utility for your Claude accounts\n"
-                     f"Exec={exec_line}\nIcon=claude-account-switcher\nTerminal=false\n"
+                     f"Exec={exec_line}\nIcon={APP_ID}\nTerminal=false\n"
                      "X-GNOME-Autostart-enabled=true\n", encoding="utf-8")
 
     def capabilities(self) -> dict[str, Capability]:

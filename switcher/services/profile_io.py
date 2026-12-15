@@ -20,7 +20,8 @@ from switcher.core.models import is_uuid
 from switcher.core.registry import AccountRegistry, RegistryError
 from switcher.core.settings import DEFAULTS, Settings, validate
 
-FORMAT = "claude-account-switcher/profiles"
+FORMAT = "claude-desktop-account-manager/profiles"
+OLD_FORMATS = ("claude-account-switcher/profiles",)   # exports from before 0.2.0
 VERSION = 1
 NOT_EXPORTED = {"last_page", "schema", "onboarding_done"}
 MAX_PROFILES = 50
@@ -64,8 +65,8 @@ def read(path: Path) -> dict:
     if path.stat().st_size > 1_000_000:
         raise ValueError("file is too large to be a profile export")
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("format") != FORMAT:
-        raise ValueError("not a Duolune profiles export")
+    if not isinstance(data, dict) or data.get("format") not in (FORMAT, *OLD_FORMATS):
+        raise ValueError("not a Claude Desktop Account Manager profiles export")
     if data.get("version") != VERSION:
         raise ValueError(f"export version {data.get('version')!r} is not supported (this app reads {VERSION})")
     return data

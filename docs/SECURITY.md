@@ -14,7 +14,7 @@ It never reads cookies, tokens, the keyring, KWallet or `~/.claude/.credentials.
 
 ## What the app writes
 
-Everything lives in `~/.config/claude-account-switcher` (folders 0700, files 0600):
+Everything lives in `~/.config/claude-desktop-account-manager` (folders 0700, files 0600):
 
 | Path | Contents |
 |---|---|
@@ -27,8 +27,8 @@ Everything lives in `~/.config/claude-account-switcher` (folders 0700, files 060
 | `diagnostics/` | reports, only when you export diagnostics |
 | `update-check.json` | the last update check result (versions and release links only) |
 
-Outside it: `$XDG_RUNTIME_DIR/claude-account-switcher.pid` (0600, so the uninstaller can find the app), and,
-only if you turn on start at login, `~/.config/autostart/claude-account-switcher.desktop`.
+Outside it: `$XDG_RUNTIME_DIR/claude-desktop-account-manager.pid` (0600, so the uninstaller can find the app), and,
+only if you turn on start at login, `~/.config/autostart/claude-desktop-account-manager.desktop`.
 
 The only change to Claude Desktop's own files: during a switch, and after a verified backup, missing entries are
 added to `claude-code-sessions/<account>/<org>/`. Existing entries are never changed or deleted. A restore,
@@ -37,8 +37,8 @@ which you start yourself, replaces that one folder and keeps the old one next to
 ## Network
 
 One kind of request only: the update check (`switcher/services/updater.py`).
-- `GET https://api.github.com/repos/EduardoBojer98/duolune/releases`, anonymous (no token, no cookies), with the
-  header `User-Agent: Duolune/<version>`. Nothing about you or your accounts is sent.
+- `GET https://api.github.com/repos/EduardoBojer98/claude-desktop-account-manager/releases`, anonymous (no token, no cookies), with the
+  header `User-Agent: Claude Desktop Account Manager/<version>`. Nothing about you or your accounts is sent.
 - Automatically at most once a day while the app runs, the first time a couple of minutes after it starts; or
   when you press "Check now". Turn it off in Settings → Updates.
 - Downloads happen only when you press Download: over HTTPS, only from this repository's release downloads,

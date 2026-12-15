@@ -16,5 +16,5 @@ body:
   - type: markdown
     attributes:
       value: |
-        Duolune can't sign in to Claude for you: Claude Desktop has no supported way for another app to switch its
-        account, and Duolune never touches sign-in data.
+        Claude Desktop Account Manager can't sign in to Claude for you: Claude Desktop has no supported way for another app to switch its
+        account, and Account Manager never touches sign-in data.

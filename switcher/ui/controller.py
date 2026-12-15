@@ -39,6 +39,8 @@ class Controller(QObject):
         self.watcher = QFileSystemWatcher(self)
         self.debounce = QTimer(self, singleShot=True, interval=400)
         self.debounce.timeout.connect(self.refresh)
+        if svc.platform.take_old_autostart():   # keeps start at login on across the rename
+            self.set_autostart(True)
         self.watcher.fileChanged.connect(lambda *_: (self.debounce.start(), self.tick_engine()))
         self.watcher.directoryChanged.connect(lambda *_: (self.debounce.start(), self.tick_engine()))
         self.engine = SwitchEngine(svc.platform, svc.registry, svc.settings, svc.sessions, svc.journal, self.notifier,

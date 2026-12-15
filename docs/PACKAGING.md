@@ -14,7 +14,7 @@
    - runs the tests and lint;
    - checks that the tag matches `__version__`;
    - builds the AppImage on Ubuntu 22.04 with pinned tools (PySide6, PyInstaller, appimagetool by SHA-256);
-   - writes `Duolune-<version>-x86_64.AppImage.sha256`, attests the build (GitHub artifact attestation), and
+   - writes `Claude-Desktop-Account-Manager-<version>-x86_64.AppImage.sha256`, attests the build (GitHub artifact attestation), and
      creates a **draft** release with both files.
 3. The maintainer downloads the draft's AppImage, checks it against its `.sha256`, tests it in an isolated
    environment (see below), and only then publishes the release. The app's update check ignores drafts.
@@ -26,8 +26,8 @@
 APPIMAGETOOL=/path/to/appimagetool-x86_64.AppImage packaging/appimage/build.sh
 ```
 
-Output: `dist/Duolune-<version>-x86_64.AppImage`. It bundles Python, Qt, the QML files, fonts and license texts
-(`usr/share/doc/duolune/`). A local build uses your system's libraries, so it may not run on older distributions;
+Output: `dist/Claude-Desktop-Account-Manager-<version>-x86_64.AppImage`. It bundles Python, Qt, the QML files, fonts and license texts
+(`usr/share/doc/claude-desktop-account-manager/`). A local build uses your system's libraries, so it may not run on older distributions;
 CI builds on an older base for that reason.
 
 ## Isolated test
@@ -43,13 +43,13 @@ Checks:
 
 ## AppImage desktop integration
 
-`Duolune-….AppImage --install-desktop-entry` writes `~/.local/share/applications/claude-account-switcher.desktop`
-(the same name as the source install, so the menu never shows two Duolunes) and copies the icons. It refuses to
+`Claude-Desktop-Account-Manager-….AppImage --install-desktop-entry` writes `~/.local/share/applications/claude-desktop-account-manager.desktop`
+(the same name as the source install, so the menu never shows two Claude Desktop Account Managers) and copies the icons. It refuses to
 replace an entry it didn't write unless you add `--replace`. `--remove-desktop-entry` removes only its own entry.
 
 ## Start at login
 
-Settings → Startup writes `~/.config/autostart/claude-account-switcher.desktop` with the path of the AppImage
+Settings → Startup writes `~/.config/autostart/claude-desktop-account-manager.desktop` with the path of the AppImage
 file itself (`$APPIMAGE`), not its temporary mount. Writing this entry is tested in a temp folder; an actual
 login with the AppImage hasn't been tested yet.
 

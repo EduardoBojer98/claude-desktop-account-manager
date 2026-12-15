@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build every icon from one mark: a solid disc (the account you are on) and a ring (the other one), the
-ring cut cleanly out of the disc where they overlap. Small sizes use their own pixel-fitted geometry.
+"""Build every icon from one mark: a solid disc (the account Claude Desktop is on) in front of a row of
+rings that get smaller (your other accounts). Each shape is cut cleanly out of the ones behind it.
 
   .venv/bin/python scripts/build-icons.py      writes assets/ (SVGs, PNGs, .ico, .icns)
 
@@ -20,55 +20,51 @@ from PySide6.QtSvg import QSvgRenderer  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
-NAME = "claude-account-switcher"
+NAME = "claude-desktop-account-manager"
 
 INK, JADE, PAPER = "#14201B", "#7DB59D", "#E9EFEC"   # brand: tile, current account, other account
 
 
-def mark(size: float, disc: tuple, ring: tuple, stroke: float, gap: float, tile: tuple | None,
+def mark(size: float, items: list, stroke: float, gap: float, tile: tuple | None,
          disc_color=JADE, ring_color=PAPER, tile_color=INK) -> str:
-    """tile = (inset, radius) or None for the bare glyph (tray, symbolic)."""
-    (dx, dy, dr), (rx, ry, rr) = disc, ring
-    cut = stroke + 2 * gap
-    tile_svg = ""
+    """items back to front: ("disc" | "ring", cx, cy, r). tile = (inset, radius) or None for the bare glyph."""
+    defs, body = "", ""
     if tile:
         inset, radius = tile
-        tile_svg = (f'<rect x="{inset}" y="{inset}" width="{size - 2 * inset}" height="{size - 2 * inset}" '
-                    f'rx="{radius}" fill="{tile_color}"/>')
+        body += (f'<rect x="{inset}" y="{inset}" width="{size - 2 * inset}" height="{size - 2 * inset}" '
+                 f'rx="{radius}" fill="{tile_color}"/>')
+    for n, (kind, cx, cy, r) in enumerate(items):
+        cuts = "".join(f'<circle cx="{x}" cy="{y}" r="{q + gap}" fill="#000"/>' if k == "disc" else
+                       f'<circle cx="{x}" cy="{y}" r="{q}" fill="none" stroke="#000" stroke-width="{stroke + 2 * gap}"/>'
+                       for k, x, y, q in items[n + 1:])
+        m = ""
+        if cuts:
+            defs += (f'<mask id="m{n}" maskUnits="userSpaceOnUse" x="0" y="0" width="{size:g}" height="{size:g}">'
+                     f'<rect width="{size:g}" height="{size:g}" fill="#fff"/>{cuts}</mask>')
+            m = f' mask="url(#m{n})"'
+        body += (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{disc_color}"{m}/>' if kind == "disc" else
+                 f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{ring_color}" stroke-width="{stroke}"{m}/>')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size:g}" height="{size:g}" viewBox="0 0 {size:g} {size:g}">'
-            f'<defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="{size:g}" height="{size:g}">'
-            f'<rect width="{size:g}" height="{size:g}" fill="#fff"/>'
-            f'<circle cx="{rx}" cy="{ry}" r="{rr}" fill="none" stroke="#000" stroke-width="{cut}"/></mask></defs>'
-            f'{tile_svg}'
-            f'<circle cx="{dx}" cy="{dy}" r="{dr}" fill="{disc_color}" mask="url(#m)"/>'
-            f'<circle cx="{rx}" cy="{ry}" r="{rr}" fill="none" stroke="{ring_color}" stroke-width="{stroke}"/></svg>')
+            f'<defs>{defs}</defs>{body}</svg>')
 
 
-# Geometry per design size (viewBox units). 16 and 24 are fitted to whole pixels.
-TILED = {
-    64: dict(disc=(20.5, 32, 12), ring=(42, 32, 11), stroke=5, gap=2.5, tile=(4, 13)),
-    24: dict(disc=(7.75, 12, 4.5), ring=(15.5, 12, 4.25), stroke=2, gap=1, tile=(1, 5)),
-    16: dict(disc=(5, 8, 3), ring=(10.5, 8, 2.75), stroke=1.5, gap=0.75, tile=(0, 3.5)),
-}
-GLYPH = {   # no tile: for trays and symbolic icons
-    64: dict(disc=(18.5, 32, 14), ring=(43.5, 32, 13), stroke=6, gap=3, tile=None),
-    22: dict(disc=(6.25, 11, 5), ring=(15, 11, 4.75), stroke=2, gap=1, tile=None),
-    16: dict(disc=(4.625, 8, 3.5), ring=(10.875, 8, 3.25), stroke=1.5, gap=0.75, tile=None),
-}
+# Geometry on a 64 grid, used at every size.
+TILED = dict(items=[("ring", 47.5, 32, 8), ("ring", 34.5, 32, 10.5), ("disc", 18.5, 32, 12)],
+             stroke=5, gap=2.5, tile=(4, 13))
+GLYPH = dict(items=[("ring", 49, 32, 9.5), ("ring", 33, 32, 12), ("disc", 15, 32, 13)],   # no tile: trays, symbolic
+             stroke=6, gap=3, tile=None)
 
 
 def master() -> str:
-    return mark(64, **TILED[64])
+    return mark(64, **TILED)
 
 
 def tiled_for(px: int) -> str:
-    design = 16 if px < 20 else 24 if px < 32 else 64
-    return mark(design, **TILED[design])
+    return master()
 
 
 def glyph(px: int, color: str) -> str:
-    design = 16 if px < 20 else 22 if px < 32 else 64
-    return mark(design, **GLYPH[design], disc_color=color, ring_color=color)
+    return mark(64, **GLYPH, disc_color=color, ring_color=color)
 
 
 def render(svg: str, px: int) -> QImage:

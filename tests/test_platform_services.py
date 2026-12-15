@@ -29,7 +29,7 @@ class Linux(unittest.TestCase):
 
     def test_paths_follow_xdg(self):
         self.assertEqual(self.data, self.root / "cfg" / "Claude")
-        self.assertEqual(self.p.app_config_dir(), self.root / "cfg" / "claude-account-switcher")
+        self.assertEqual(self.p.app_config_dir(), self.root / "cfg" / "claude-desktop-account-manager")
         relative = LinuxPlatform(home=self.root / "home", env={"XDG_CONFIG_HOME": "rel"})
         self.assertEqual(relative.claude_data_dir(), self.root / "home" / ".config" / "Claude")
 
@@ -80,7 +80,7 @@ class Linux(unittest.TestCase):
     def test_autostart_entry(self):
         self.assertFalse(self.p.autostart_enabled())
         self.p.set_autostart(True, ["/opt/my app/run", "--x", "50%", 'a"$b'])
-        f = self.root / "cfg" / "autostart" / "claude-account-switcher.desktop"
+        f = self.root / "cfg" / "autostart" / "claude-desktop-account-manager.desktop"
         self.assertIn('Exec="/opt/my app/run" --x 50%% "a\\"\\$b"', f.read_text())
         self.assertTrue(self.p.autostart_enabled())
         self.p.set_autostart(False, [])

@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "install-linux.sh"
-NAME = "claude-account-switcher"
+NAME = "claude-desktop-account-manager"
 
 
 @unittest.skipUnless(sys.platform.startswith("linux") and (ROOT / ".venv" / "bin" / "python").exists(),

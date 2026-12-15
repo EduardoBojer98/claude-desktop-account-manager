@@ -3,5 +3,5 @@
 set -euo pipefail
 root="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 py="$root/.venv/bin/python"
-[[ -x "$py" ]] || { echo "claude-account-switcher: no venv at $root/.venv (run scripts/install-linux.sh)" >&2; exit 1; }
+[[ -x "$py" ]] || { echo "claude-desktop-account-manager: no venv at $root/.venv (run scripts/install-linux.sh)" >&2; exit 1; }
 PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" exec "$py" -m switcher "$@"

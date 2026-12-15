@@ -93,7 +93,7 @@ S.Page {
         }
         S.SettingRow {
             title: "Start at login"
-            description: "Start Duolune when you log in to your desktop."
+            description: "Start Account Manager when you log in to your desktop."
             enabled: !!(page.ov.startup && page.ov.startup.supported)
             S.Toggle { value: !!(page.ov.startup && page.ov.startup.enabled)
                        onToggledTo: (on) => { const e = backend.setStartup(on); if (e) ApplicationWindow.window.toast(e, "error") } }
@@ -384,7 +384,7 @@ S.Page {
         Layout.fillWidth: true
         spacing: 0
         S.SettingRow {
-            title: "Duolune " + upd.u.current
+            title: "Claude Desktop Account Manager " + upd.u.current
             description: upd.u.message + (upd.u.checked ? "  ·  Last checked " + upd.u.checked : "")
             RowLayout {
                 spacing: 8
@@ -410,10 +410,10 @@ S.Page {
                      || upd.u.status === "installing" || upd.u.status === "installed" || (upd.u.status === "error" && !!upd.u.latest)
             title: upd.u.status === "installed" ? "Ready" : upd.u.status === "downloaded" ? "Verified download" : "Get the update"
             description: upd.u.status === "downloading" ? Math.round(upd.u.progress * 100) + "% downloaded"
-                       : upd.u.status === "installed" ? "Duolune " + upd.u.installed + " replaced the AppImage; the previous one is kept next to it. Restart to use it."
+                       : upd.u.status === "installed" ? "Account Manager " + upd.u.installed + " replaced the AppImage; the previous one is kept next to it. Restart to use it."
                        : upd.u.status === "downloaded" ? (upd.u.appimage
                             ? "Saved to " + upd.u.downloaded + ". Its checksum matches the release."
-                            : "Saved to " + upd.u.downloaded + ". Its checksum matches the release. This copy of Duolune doesn't run from an AppImage, so install it yourself: see the release page.")
+                            : "Saved to " + upd.u.downloaded + ". Its checksum matches the release. This copy of Account Manager doesn't run from an AppImage, so install it yourself: see the release page.")
                        : !upd.u.hasAsset ? "This release has no verifiable Linux AppImage. Download it from the release page."
                        : "Downloads the " + upd.u.size + " AppImage to your Downloads folder and checks it against the release's SHA-256 checksum."
             last: true
@@ -424,10 +424,10 @@ S.Page {
                         text: "Download"; glyph: "download"; kind: "primary"; enabled: upd.u.hasAsset && !upd.busy
                         onClicked: upd.act(backend.downloadUpdate()) }
                 S.Btn { visible: upd.u.status === "downloaded" && upd.u.appimage; text: "Install…"; kind: "primary"
-                        onClicked: ApplicationWindow.window.confirm("Install Duolune " + upd.u.latest + "?",
+                        onClicked: ApplicationWindow.window.confirm("Install Account Manager " + upd.u.latest + "?",
                             "The AppImage you are running is replaced by the verified download; the current version is kept "
                             + "next to it with \".previous\" added to its name. Your settings, profiles and backups are not touched. "
-                            + "Duolune keeps running until you restart it.", "Install", false,
+                            + "Account Manager keeps running until you restart it.", "Install", false,
                             () => upd.act(backend.installUpdate())) }
                 S.Btn { visible: upd.u.status === "installed"; text: "Restart now"; kind: "primary"
                         onClicked: upd.act(backend.restartAfterUpdate()) }
@@ -436,7 +436,7 @@ S.Page {
         S.SectionTitle { text: "Automatic checks"; Layout.topMargin: 18 }
         S.SettingRow {
             title: "Check for updates once a day"
-            description: "Asks GitHub for the list of Duolune releases. Nothing about you or your accounts is sent, and nothing is downloaded until you choose to."
+            description: "Asks GitHub for the list of Account Manager releases. Nothing about you or your accounts is sent, and nothing is downloaded until you choose to."
             S.Toggle { value: page.s.update_check; onToggledTo: (on) => page.set("update_check", on) }
         }
         S.SettingRow {
@@ -449,7 +449,7 @@ S.Page {
     S.Modal {
         id: notesModal
         objectName: "notesModal"
-        title: "What's new in Duolune " + (backend.updateInfo.latest || "")
+        title: "What's new in Account Manager " + (backend.updateInfo.latest || "")
         subtitle: backend.updateInfo.published ? "Published " + backend.updateInfo.published : ""
         width: Math.min(620, (parent ? parent.width : 620) - 48)
         ScrollView {
@@ -477,12 +477,12 @@ S.Page {
             Layout.topMargin: 8
             spacing: 16
             Image { source: "images/app-icon.svg"; sourceSize: Qt.size(128, 128); Layout.preferredWidth: 64
-                    Layout.preferredHeight: 64; Accessible.name: "Duolune icon" }
+                    Layout.preferredHeight: 64; Accessible.name: "Claude Desktop Account Manager icon" }
             ColumnLayout {
                 spacing: 3
-                Text { text: "Duolune"; color: S.Theme.text; font.pixelSize: S.Theme.fontDisplay
+                Text { text: "Claude Desktop Account Manager"; color: S.Theme.text; font.pixelSize: S.Theme.fontDisplay
                        font.weight: Font.DemiBold }
-                Text { text: "Account switching for Claude Desktop  ·  version " + (page.ov.about ? page.ov.about.version : ""); color: S.Theme.muted
+                Text { text: "Profiles, switching and backups for Claude Desktop  ·  version " + (page.ov.about ? page.ov.about.version : ""); color: S.Theme.muted
                        font.pixelSize: S.Theme.fontSmall }
             }
         }
@@ -525,7 +525,7 @@ S.Page {
         nameFilters: ["JSON files (*.json)"]
         defaultSuffix: "json"
         currentFolder: StandardPaths.standardLocations(StandardPaths.DocumentsLocation)[0]
-        selectedFile: currentFolder + "/claude-account-switcher-profiles.json"
+        selectedFile: currentFolder + "/claude-desktop-account-manager-profiles.json"
         onAccepted: { const e = backend.exportProfiles(selectedFile.toString())
                       ApplicationWindow.window.toast(e || "Profiles and settings exported", e ? "error" : "success") }
     }

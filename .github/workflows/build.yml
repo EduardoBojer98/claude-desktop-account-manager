@@ -34,7 +34,7 @@ jobs:
       - name: Lint
         run: |
           .venv/bin/python -m pyflakes switcher tests packaging scripts/build-icons.py
-          bash -n scripts/install-linux.sh packaging/appimage/build.sh bin/claude-account-switcher
+          bash -n scripts/install-linux.sh packaging/appimage/build.sh bin/claude-desktop-account-manager
           sh -n packaging/appimage/AppRun
       - name: Tests
         env:
@@ -79,24 +79,24 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
-          f="dist/Duolune-${{ steps.version.outputs.version }}-x86_64.AppImage"
+          f="dist/Claude-Desktop-Account-Manager-${{ steps.version.outputs.version }}-x86_64.AppImage"
           [ "$("$f" --version)" = "${{ steps.version.outputs.version }}" ]
           HOME="$RUNNER_TEMP/home" "$f" --status > /dev/null
       - name: Checksum
         working-directory: dist
         run: |
-          f="Duolune-${{ steps.version.outputs.version }}-x86_64.AppImage"
+          f="Claude-Desktop-Account-Manager-${{ steps.version.outputs.version }}-x86_64.AppImage"
           sha256sum "$f" > "$f.sha256" && cat "$f.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Duolune-${{ steps.version.outputs.version }}-x86_64
-          path: dist/Duolune-*.AppImage*
+          name: Claude-Desktop-Account-Manager-${{ steps.version.outputs.version }}-x86_64
+          path: dist/Claude-Desktop-Account-Manager-*.AppImage*
           if-no-files-found: error
       - name: Attest build provenance
         if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/Duolune-${{ steps.version.outputs.version }}-x86_64.AppImage
+          subject-path: dist/Claude-Desktop-Account-Manager-${{ steps.version.outputs.version }}-x86_64.AppImage
       - name: Draft release
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -105,5 +105,5 @@ jobs:
         run: |
           notes="packaging/release-notes/v$VERSION.md"
           [ -f "$notes" ] || { echo "missing $notes"; exit 1; }
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Duolune $VERSION" --notes-file "$notes" \
-            "dist/Duolune-$VERSION-x86_64.AppImage" "dist/Duolune-$VERSION-x86_64.AppImage.sha256"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Claude Desktop Account Manager $VERSION" --notes-file "$notes" \
+            "dist/Claude-Desktop-Account-Manager-$VERSION-x86_64.AppImage" "dist/Claude-Desktop-Account-Manager-$VERSION-x86_64.AppImage.sha256"

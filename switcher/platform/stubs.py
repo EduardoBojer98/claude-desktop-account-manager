@@ -36,7 +36,7 @@ class WindowsPlatform(_Stub):
 
     def app_config_dir(self) -> Path:
         base = os.environ.get("APPDATA") or str(self.home / "AppData" / "Roaming")
-        return ensure_private_dir(Path(base) / "claude-account-switcher")
+        return ensure_private_dir(Path(base) / "claude-desktop-account-manager")
 
 
 class MacPlatform(_Stub):
@@ -46,4 +46,4 @@ class MacPlatform(_Stub):
         return self.home / "Library" / "Application Support" / "Claude"  # unverified
 
     def app_config_dir(self) -> Path:
-        return ensure_private_dir(self.home / "Library" / "Application Support" / "claude-account-switcher")
+        return ensure_private_dir(self.home / "Library" / "Application Support" / "claude-desktop-account-manager")

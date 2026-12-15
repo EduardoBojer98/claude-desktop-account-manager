@@ -3,7 +3,7 @@
 Levels: **implemented** (code exists) → **tests pass** (automated, fake Desktop data) → **tested on a real OS** →
 **fully verified** (real OS, every scenario). Nothing is "supported" on compile or tests alone.
 
-Last update: 2026-12-15. Version 0.1.0 (first public release). Real system: Arch Linux (CachyOS kernel 6.18), Hyprland 0.57,
+Last update: 2026-12-16. Version 0.2.0. Real system: Arch Linux (CachyOS kernel 6.18), Hyprland 0.57,
 Quickshell tray, Python 3.14, PySide6 6.12.
 
 | Feature | Linux | Windows | macOS |

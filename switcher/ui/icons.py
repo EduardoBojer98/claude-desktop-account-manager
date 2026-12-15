@@ -1,8 +1,8 @@
 """Tray icon, drawn in code from the brand mark (scripts/build-icons.py) so every state is crisp at any size:
-a disc (the account Desktop is on) and a ring (the other one), the ring cut out of the disc where they meet.
+a disc (the account Desktop is on) in front of a row of smaller rings (your other accounts).
 
 States: offline (dimmed), normal (Desktop running, no account identified: the disc is only an outline),
-active (account identified: the full mark), switching (the ring turns into a rotating arc),
+active (account identified: the full mark), switching (the disc turns into a rotating arc),
 success / warning / error (a status dot).
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ DOT = {"success": "#4CC38A", "warning": "#E5A23A", "error": "#E5534B"}
 SIZES = (16, 22, 24, 32, 48, 64)
 
 # Same geometry as the brand glyph (GLYPH in scripts/build-icons.py), on a 64 grid; small sizes get thicker lines.
-DISC, RING, STROKE, GAP = (18.5, 32, 14), (43.5, 32, 13), 6.0, 3.0
+FAR, NEAR, DISC, STROKE, GAP = (49, 32, 9.5), (33, 32, 12), (15, 32, 13), 6.0, 3.0
 
 
 def _circle(cx, cy, r) -> QPainterPath:
@@ -40,21 +40,22 @@ def _paint(size: int, state: str, fg: QColor, frame: int) -> QPixmap:
     if state == "offline":
         color.setAlphaF(0.45)
     stroke = STROKE * (1.2 if size < 32 else 1.0)
-    bite = _band(*RING, stroke + 2 * GAP).united(_circle(RING[0], RING[1], RING[2]))   # ring area plus its gap
-    if state == "normal":   # no account identified: the disc is only an outline
-        disc = _band(DISC[0], DISC[1], DISC[2] - stroke / 2, stroke).subtracted(bite)
+    disc_cut = _circle(DISC[0], DISC[1], DISC[2] + GAP)
+    near_cut = _band(*NEAR, stroke + 2 * GAP)
+    far = _band(*FAR, stroke).subtracted(near_cut).subtracted(disc_cut)
+    p.fillPath(far, color)
+    p.fillPath(_band(*NEAR, stroke).subtracted(disc_cut), color)
+    if state == "switching":   # the active account is changing: the disc becomes a turning arc
+        pen = QPen(color, stroke)
+        pen.setCapStyle(Qt.RoundCap)
+        p.setPen(pen)
+        r = DISC[2] - stroke / 2
+        p.drawArc(QRectF(DISC[0] - r, DISC[1] - r, 2 * r, 2 * r), (-(frame * 30) % 360) * 16, 250 * 16)
+        p.setPen(Qt.NoPen)
+    elif state == "normal":   # no account identified: the disc is only an outline
+        p.fillPath(_band(DISC[0], DISC[1], DISC[2] - stroke / 2, stroke), color)
     else:
-        disc = _circle(*DISC).subtracted(bite)
-    p.fillPath(disc, color)
-    pen = QPen(color, stroke)
-    pen.setCapStyle(Qt.RoundCap)
-    p.setPen(pen)
-    p.setBrush(Qt.NoBrush)
-    rect = QRectF(RING[0] - RING[2], RING[1] - RING[2], 2 * RING[2], 2 * RING[2])
-    if state == "switching":
-        p.drawArc(rect, (-(frame * 30) % 360) * 16, 250 * 16)
-    else:
-        p.drawEllipse(rect)
+        p.fillPath(_circle(*DISC), color)
     if state in DOT:
         center, r = QPointF(51, 50), 11.0
         p.setCompositionMode(QPainter.CompositionMode_Clear)  # a gap around the dot, whatever the bar colour

@@ -513,7 +513,7 @@ class Backend(QObject):
 
     @Slot(str)
     def openUrl(self, url: str) -> None:
-        if url.startswith("https://github.com/EduardoBojer98/duolune"):   # only this project's pages
+        if url.startswith("https://github.com/EduardoBojer98/claude-desktop-account-manager"):   # only this project's pages
             QDesktopServices.openUrl(QUrl(url))
 
     @Slot(str)

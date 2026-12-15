@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds dist/Claude_Account_Switcher-<version>-x86_64.AppImage from a PyInstaller folder build.
+# Builds dist/Claude-Desktop-Account-Manager-<version>-x86_64.AppImage from a PyInstaller folder build.
 # Needs: the project venv with pyinstaller installed, and appimagetool on PATH (or APPIMAGETOOL=/path).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
-name=claude-account-switcher
+name=claude-desktop-account-manager
 version="$("$root/.venv/bin/python" -c 'import switcher; print(switcher.__version__)')"
 tool="${APPIMAGETOOL:-$(command -v appimagetool || true)}"
 [[ -n "$tool" ]] || { echo "appimagetool not found: set APPIMAGETOOL or put it on PATH" >&2; exit 1; }
@@ -28,8 +28,8 @@ for s in 16 24 32 48 64 128 256 512; do
     [[ -f "$f" ]] && install -Dm 644 "$f" "$appdir/usr/share/icons/hicolor/${s}x${s}/apps/$name.png"
 done
 cp "assets/icons/$name-256.png" "$appdir/.DirIcon"
-doc="$appdir/usr/share/doc/duolune"
+doc="$appdir/usr/share/doc/claude-desktop-account-manager"
 mkdir -p "$doc"
 install -m 644 LICENSE THIRD_PARTY_NOTICES.md packaging/licenses/*.txt switcher/ui/fonts/*-OFL.txt "$doc/"
-ARCH=x86_64 "$tool" "$appdir" "dist/Duolune-$version-x86_64.AppImage"
-echo "built dist/Duolune-$version-x86_64.AppImage"
+ARCH=x86_64 "$tool" "$appdir" "dist/Claude-Desktop-Account-Manager-$version-x86_64.AppImage"
+echo "built dist/Claude-Desktop-Account-Manager-$version-x86_64.AppImage"

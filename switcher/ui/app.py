@@ -22,7 +22,7 @@ from switcher.services.backups import BackupStore
 from switcher.services.session_sync import SessionSync
 
 log = logging.getLogger("switcher")
-REPO_LAUNCHER = Path(__file__).resolve().parents[2] / "bin" / "claude-account-switcher"
+REPO_LAUNCHER = Path(__file__).resolve().parents[2] / "bin" / "claude-desktop-account-manager"
 
 
 class Services:
@@ -51,7 +51,7 @@ def launcher_command() -> list[str]:
         return [os.environ["APPIMAGE"]]
     if getattr(sys, "frozen", False):        # PyInstaller build
         return [sys.executable]
-    installed = shutil.which("claude-account-switcher")
+    installed = shutil.which("claude-desktop-account-manager")
     if installed:
         return [str(Path(installed).absolute())]  # the link, not its target: survives moving the checkout
     if REPO_LAUNCHER.is_file():
@@ -80,7 +80,7 @@ def status_json(svc: Services) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="claude-account-switcher")
+    ap = argparse.ArgumentParser(prog="claude-desktop-account-manager")
     ap.add_argument("--version", action="version", version=__version__)
     ap.add_argument("--status", action="store_true", help="print detection results as JSON and exit (no GUI)")
     ap.add_argument("--hidden", action="store_true", help="start in the tray without opening the window")
@@ -89,7 +89,7 @@ def main(argv=None) -> int:
     ap.add_argument("--quit", action="store_true", help="ask a running instance to quit (a switch in progress is "
                                                          "cancelled and recorded); exit 3 if none runs")
     ap.add_argument("--install-desktop-entry", action="store_true",
-                    help="AppImage only: add Duolune to your application menu")
+                    help="AppImage only: add Claude Desktop Account Manager to your application menu")
     ap.add_argument("--remove-desktop-entry", action="store_true", help="remove the entry added by the option above")
     ap.add_argument("--replace", action="store_true", help="with --install-desktop-entry: replace an existing entry")
     ap.add_argument("--check-updates", action="store_true",
@@ -135,7 +135,7 @@ def main(argv=None) -> int:
     return run_gui(svc, hidden=a.hidden, page=a.page)
 
 
-SOCKET = f"claude-account-switcher-{os.getuid() if hasattr(os, 'getuid') else os.getlogin()}"
+SOCKET = f"claude-desktop-account-manager-{os.getuid() if hasattr(os, 'getuid') else os.getlogin()}"
 
 
 PAGES = CHOICES["last_page"]
@@ -176,7 +176,7 @@ def ask_running_instance(name: str = SOCKET, page: str | None = None) -> bool:
 def pidfile() -> Path:
     """Lets the uninstaller find this app without matching process names."""
     run = os.environ.get("XDG_RUNTIME_DIR")
-    return Path(run) / "claude-account-switcher.pid" if run else Path.home() / ".cache" / "claude-account-switcher.pid"
+    return Path(run) / "claude-desktop-account-manager.pid" if run else Path.home() / ".cache" / "claude-desktop-account-manager.pid"
 
 
 def write_pidfile(path: Path) -> None:
@@ -245,14 +245,14 @@ def run_gui(svc: Services, hidden: bool = False, page: str | None = None) -> int
     app = QApplication(sys.argv[:1])
     app.setApplicationName(APP_NAME)   # the tray item title; paths and the Wayland app id use their own names
     app.setApplicationDisplayName(APP_NAME)
-    app.setDesktopFileName("claude-account-switcher")
+    app.setDesktopFileName("claude-desktop-account-manager")
     ui = Path(__file__).resolve().parent
     app.setWindowIcon(QIcon(str(ui / "qml" / "images" / "app-icon.svg")))
     app.setQuitOnLastWindowClosed(False)
     app.setFont(load_fonts(ui / "fonts"))
 
     if ask_running_instance(page=page):
-        print("claude-account-switcher is already running: showing its window", file=sys.stderr)
+        print("claude-desktop-account-manager is already running: showing its window", file=sys.stderr)
         return 0
 
     want_tray = svc.settings.get("tray_enabled")

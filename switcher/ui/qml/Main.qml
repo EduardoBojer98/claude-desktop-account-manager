@@ -20,7 +20,7 @@ ApplicationWindow {
     ]
     readonly property var current: pages.find(p => p.key === page) || pages[0]
 
-    title: "Duolune"
+    title: "Claude Desktop Account Manager"
     width: 1040; height: 680
     minimumWidth: 720; minimumHeight: 480
     color: S.Theme.bg
@@ -107,7 +107,7 @@ ApplicationWindow {
                         visible: !win.compact
                         Layout.fillWidth: true
                         spacing: 0
-                        Text { text: win.title; color: S.Theme.text; font.pixelSize: S.Theme.fontBody; font.weight: Font.DemiBold
+                        Text { text: "Account Manager"; color: S.Theme.text; font.pixelSize: S.Theme.fontBody; font.weight: Font.DemiBold
                                Layout.fillWidth: true; elide: Text.ElideRight }
                         Text { text: "for Claude Desktop"; color: S.Theme.muted; font.pixelSize: S.Theme.fontCaption }
                     }
