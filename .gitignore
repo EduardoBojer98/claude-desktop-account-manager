@@ -1,0 +1,42 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Build output (releases are built by CI)
+/build/
+/dist/
+*.AppImage
+*.AppImage.sha256
+squashfs-root/
+
+# Local environment and notes
+.env
+.env.*
+.local-notes/
+.claude/
+.playwright-mcp/
+
+# App data that must never be committed: settings, logs, backups, diagnostics, update cache
+settings.json
+accounts.json
+journal.jsonl
+*.log
+logs/
+backups/
+settings-backups/
+diagnostics/
+diagnostics-*.json
+update-check.json
+*.tar.gz
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

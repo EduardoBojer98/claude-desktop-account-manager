@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in Duolune doesn't work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please don't paste account or organisation UUIDs, emails, tokens or session contents.
+        Security problems go to https://github.com/EduardoBojer98/duolune/security/advisories/new instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: version
+    attributes:
+      label: Duolune version
+      description: Settings → About, or `claude-account-switcher --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options: [AppImage, From source (install script), Other]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution, desktop and tray
+      placeholder: e.g. Arch Linux, Hyprland, Quickshell
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: From Settings → About → Open log folder. Check them for personal data first.
+      render: text

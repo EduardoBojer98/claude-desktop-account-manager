@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# The package keeps its original name so existing installs, settings and paths stay valid; the product is Duolune.
+name = "claude-account-switcher"
+dynamic = ["version"]
+description = "Duolune: a desktop companion for managing multiple Claude Desktop accounts"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Eduardo Eugen Bojer" }]
+requires-python = ">=3.11"
+dependencies = ["PySide6-Essentials>=6.8"]
+classifiers = ["Operating System :: POSIX :: Linux", "Environment :: X11 Applications :: Qt"]
+
+[project.urls]
+Homepage = "https://github.com/EduardoBojer98/duolune"
+Issues = "https://github.com/EduardoBojer98/duolune/issues"
+Changelog = "https://github.com/EduardoBojer98/duolune/blob/main/CHANGELOG.md"
+
+[project.scripts]
+claude-account-switcher = "switcher.ui.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "switcher.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["switcher*"]
+
+[tool.setuptools.package-data]
+"switcher.ui" = ["qml/*", "qml/images/*", "fonts/*"]

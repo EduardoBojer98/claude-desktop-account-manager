@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import socket
+from pathlib import Path
+
+from switcher.core.models import DesktopStatus
+from switcher.core.storage import ensure_private_dir
+
+from . import child_env
+from .base import IMPLEMENTED, NOT_IMPLEMENTED, UNVERIFIED, Capability, Platform
+
+AUTOSTART_NAME = "claude-account-switcher.desktop"
+
+
+def _desktop_quote(arg: str) -> str:
+    """Desktop Entry spec: double quotes only, with " ` $ \\ escaped; % doubled (field codes)."""
+    arg = arg.replace("%", "%%")
+    if arg and not any(c in arg for c in ' \t\n"\'\\><~|&;$*?#()`'):
+        return arg
+    return '"' + "".join("\\" + c if c in '"`$\\' else c for c in arg) + '"'
+
+
+class LinuxPlatform(Platform):
+    name = "linux"
+
+    def __init__(self, home: Path | None = None, env: dict | None = None, proc: Path = Path("/proc"),
+                 hostname: str | None = None):
+        super().__init__(home)
+        self.env = os.environ if env is None else env
+        self.proc = proc
+        self.hostname = hostname or socket.gethostname()
+
+    def _xdg_config(self) -> Path:
+        v = self.env.get("XDG_CONFIG_HOME")
+        return Path(v) if v and os.path.isabs(v) else self.home / ".config"
+
+    def claude_data_dir(self) -> Path:
+        return self._xdg_config() / "Claude"
+
+    def app_config_dir(self) -> Path:
+        return ensure_private_dir(self._xdg_config() / "claude-account-switcher")
+
+    def desktop_status(self) -> DesktopStatus:
+        """Chromium's SingletonLock -> '<host>-<pid>'. Can outlive a crash, so the pid must be a live claude-desktop."""
+        lock = self.claude_data_dir() / "SingletonLock"
+        try:
+            target = os.readlink(lock)
+        except FileNotFoundError:
+            return self._no_lock()
+        except OSError as e:
+            return DesktopStatus(None, None, f"cannot read the lock: {e.strerror}")
+        host, _, pid_s = target.rpartition("-")
+        if not pid_s.isdigit():
+            return DesktopStatus(None, None, "unexpected lock format")
+        if host != self.hostname:
+            return DesktopStatus(None, None, f"lock belongs to another host ({host})")
+        pid = int(pid_s)
+        try:
+            comm = (self.proc / str(pid) / "comm").read_text().strip()
+        except OSError:
+            return self._no_lock("stale lock")
+        if comm != "claude-desktop":
+            return self._no_lock("stale lock")
+        return DesktopStatus(True, pid, "running")
+
+    def _desktop_pids(self) -> list[int] | None:
+        """Every process of ours named claude-desktop (main and helpers). None if /proc can't be read."""
+        uid = os.getuid()
+        pids = []
+        try:
+            entries = list(self.proc.iterdir())
+        except OSError:
+            return None
+        for d in entries:
+            if not d.name.isdigit():
+                continue
+            try:
+                if (d / "comm").read_text().strip() == "claude-desktop" and d.stat().st_uid == uid:
+                    pids.append(int(d.name))
+            except OSError:
+                continue          # exited while we looked
+        return pids
+
+    def _no_lock(self, why: str = "") -> DesktopStatus:
+        """No live lock. Desktop counts as closed only when none of its processes (helpers too) are left."""
+        pids = self._desktop_pids()
+        if pids is None:
+            return DesktopStatus(None, None, "cannot list processes")
+        if pids:
+            return DesktopStatus(True, None, f"{len(pids)} Claude Desktop process(es) still running")
+        return DesktopStatus(False, None, f"closed ({why})" if why else "closed")
+
+    def runs_inside_desktop(self, pid: int | None = None) -> bool:
+        """Descends from Claude Desktop, or shares its systemd scope (stopping the scope would kill us too)."""
+        pid = os.getpid() if pid is None else pid
+        st = self.desktop_status()
+        if st.running and st.pid:
+            try:
+                mine = (self.proc / str(pid) / "cgroup").read_text().strip()
+                theirs = (self.proc / str(st.pid) / "cgroup").read_text().strip()
+                if mine == theirs and mine.rstrip("/").endswith(".scope"):
+                    return True
+            except OSError:
+                pass
+        for _ in range(64):  # bounded walk up the parent chain
+            try:
+                stat = (self.proc / str(pid) / "stat").read_text()
+            except OSError:
+                return False
+            comm = stat[stat.index("(") + 1:stat.rindex(")")]
+            if comm == "claude-desktop":
+                return True
+            pid = int(stat[stat.rindex(")") + 2:].split()[1])  # field 4: ppid
+            if pid <= 1:
+                return False
+        return False
+
+    def _signal(self, pid: int, sig: int) -> None:
+        # Re-check right before signalling: the pid must still be Claude Desktop's main process (not reused).
+        st = self.desktop_status()
+        if not st.running or st.pid != pid:
+            raise ProcessLookupError(f"process {pid} is no longer Claude Desktop")
+        os.kill(pid, sig)
+
+    def request_quit(self, pid: int) -> None:
+        self._signal(pid, signal.SIGTERM)  # Electron runs its normal quit path on SIGTERM
+
+    def force_quit(self, pid: int) -> None:
+        self._signal(pid, signal.SIGKILL)
+
+    def launch_desktop(self, command: list[str] | None = None) -> None:
+        self._children = [c for c in getattr(self, "_children", []) if c.poll() is None]  # reap exited ones
+        self._children.append(subprocess.Popen(
+            command or ["claude-desktop"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, env=child_env()))
+
+    def _autostart_file(self) -> Path:
+        return self._xdg_config() / "autostart" / AUTOSTART_NAME
+
+    def autostart_enabled(self) -> bool:
+        return self._autostart_file().is_file()
+
+    def autostart_method(self) -> str:
+        return f"XDG autostart ({self._autostart_file()})"
+
+    def autostart_command(self) -> str | None:
+        """The Exec= line of the autostart entry, or None."""
+        try:
+            for line in self._autostart_file().read_text(encoding="utf-8").splitlines():
+                if line.startswith("Exec="):
+                    return line[5:]
+        except OSError:
+            pass
+        return None
+
+    def set_autostart(self, enabled: bool, command: list[str]) -> None:
+        f = self._autostart_file()
+        if not enabled:
+            f.unlink(missing_ok=True)
+            return
+        f.parent.mkdir(parents=True, exist_ok=True)
+        exec_line = " ".join(_desktop_quote(c) for c in command)
+        f.write_text("[Desktop Entry]\nType=Application\nName=Duolune\n"
+                     "Comment=Tray utility for your Claude accounts\n"
+                     f"Exec={exec_line}\nIcon=claude-account-switcher\nTerminal=false\n"
+                     "X-GNOME-Autostart-enabled=true\n", encoding="utf-8")
+
+    def capabilities(self) -> dict[str, Capability]:
+        return {
+            "desktop_detection": Capability(IMPLEMENTED, "SingletonLock + /proc"),
+            "identity": Capability(UNVERIFIED, "config.json lastKnownAccountUuid; sign-out behaviour not yet observed"),
+            "tray": Capability(IMPLEMENTED, "StatusNotifierItem via Qt"),
+            "autostart": Capability(IMPLEMENTED, "XDG autostart (~/.config/autostart)"),
+            "graceful_quit": Capability(UNVERIFIED, "SIGTERM to the main pid; not yet tried on the real app"),
+            "switching": Capability(UNVERIFIED, "guided; tested with mocks only"),
+            "usage": Capability(NOT_IMPLEMENTED, "Phase 4"),
+        }
