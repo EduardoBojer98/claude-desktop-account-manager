@@ -111,41 +111,19 @@ class Progress(unittest.TestCase):
         b.e.confirm()
         rows = step_view(b.e.op)
         self.assertEqual([r["status"] for r in rows][:3], ["done", "current", "pending"])
-        b.p.sign_in(B)
+        b.p.sign_in_on_launch = B
         b.run_to_end()
         self.assertEqual(w.window.property("stateName"), "COMPLETED")
         self.assertTrue(w.window.property("terminal"))
+        self.assertEqual(len(w.window.property("checks")), 3)
         self.assertEqual({r["status"] for r in step_view(b.e.op)}, {"done"})
 
         b.tk.real = __import__("switcher.core.models", fromlist=["SyncResult"]).SyncResult("failed", reason="boom")
         b.start(b.a)
-        b.p.sign_in(A)
         b.run_to_end()
         statuses = [r["status"] for r in step_view(b.e.op)]
-        self.assertEqual(statuses, ["done"] * 4 + ["failed", "pending", "pending"])
-        self.assertIn("signed in as Personal", w.window.property("recovery"))
-        b.doCleanups()
-
-    def test_final_question_and_inconclusive_steps(self):
-        from switcher.ui.dialogs import SwitchProgressWindow, step_view
-        from .test_engine import Base
-
-        class Run(Base):
-            def runTest(self):
-                pass
-        b = Run()
-        b.setUp()
-        w = SwitchProgressWindow(lambda n: None)
-        b.e.on_change = lambda op: w.update(op, False)
-        b.start(b.b)
-        b.p.sign_in(B)
-        b.run_to_end(answer=None, limit=20)
-        self.assertEqual(w.window.property("needs"), "confirm_final")
-        self.assertEqual(step_view(b.e.op)[-1]["status"], "asking")
-        self.assertEqual(len(w.window.property("checks")), 3)
-        b.e.cancel()
-        self.assertEqual(step_view(b.e.op)[-1]["status"], "unconfirmed")
-        self.assertEqual(w.window.property("stateName"), "INCONCLUSIVE")
+        self.assertEqual(statuses, ["done"] * 2 + ["failed"] + ["pending"] * 3)
+        self.assertIn("still on Work", w.window.property("recovery"))
         b.doCleanups()
 
     def test_cancelled_marks_the_stopped_step(self):

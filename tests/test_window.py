@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 from switcher.ui.app import Services, ask_running_instance, listen  # noqa: E402
 from switcher.ui.controller import Controller  # noqa: E402
 
-from .fakes import A, B, C, FakePlatform, tmpdir  # noqa: E402
+from .fakes import A, B, C, ORG, FakePlatform, tmpdir  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 Reason = QSystemTrayIcon.ActivationReason
@@ -163,6 +163,21 @@ class Pages(Base):
             qInstallMessageHandler(old)
         self.assertEqual([w for w in warnings if "raise()" not in w], [])
 
+    def test_usage_is_shown_on_the_page_the_overview_and_the_tray(self):
+        import json
+        import time
+        self.svc.registry.add("Work", B)
+        self.svc.registry.add("Home", A)
+        (self.p.data / "plan-usage-history.json").write_text(json.dumps({"version": 2, "samples": [
+            {"t": time.time() * 1000, "org": ORG, "u": {"fh": 80, "sd": 12}}]}))
+        self.c.refresh()
+        b = self.c.backend
+        rows = {r["name"]: r for r in b.usage}
+        self.assertEqual(rows["Work"]["fiveHour"], {"percent": 80, "label": "80% used"})
+        self.assertEqual((rows["Home"]["fiveHour"]["label"], rows["Home"]["updated"]), ("Not recorded", "Never"))
+        self.assertEqual({r["name"]: r["usage"] for r in b.accounts}, {"Work": "5 h 80%, 7 d 12%", "Home": ""})
+        self.assertTrue(any(a.text().startswith("Work: 5 h 80%, 7 d 12% (Today") for a in self.c.tray.menu.actions()))
+
     def test_default_size_follows_the_screen(self):
         from PySide6.QtCore import QSize
         from switcher.ui.main_window import default_size
@@ -204,7 +219,7 @@ class Pages(Base):
                                  "app_display_name": "Old name"}))
         st = Settings(f)
         data = json.loads(f.read_text())
-        self.assertEqual(data["schema"], 4)
+        self.assertEqual(data["schema"], 5)
         self.assertNotIn("app_display_name", data, "the name is no longer a setting")
         self.assertNotIn("toolkit_path", data)
         self.assertNotIn("window_width", data)
@@ -250,35 +265,75 @@ class Pages(Base):
 
 
 class HonestLabels(Base):
-    """The account file is evidence, not proof: nothing says signed in or verified unless you confirmed it."""
+    """A row says signed in only when Claude Desktop recorded it."""
 
-    def rows(self):
-        b = self.c.backend
-        return b.accounts + b.detected
-
-    def test_no_sign_in_claims_without_your_confirmation(self):
-        self.c.backend.addAccount("Work", "", "", "", "", B)
+    def row(self):
         self.c.refresh(force=True)
-        for r in self.rows():
-            text = f"{r['stateLabel']} {r['signIn']}".lower()
-            self.assertNotIn("signed in", text)
-            self.assertNotIn("verified", text.replace("pending verification", ""))
-            self.assertFalse(r["confirmed"])
-        work = next(r for r in self.rows() if r["name"] == "Work")
-        self.assertEqual((work["stateLabel"], work["signIn"]), ("Active in Desktop", "Not confirmed"))
+        return next(r for r in self.c.backend.accounts if r["name"] == "Work")
+
+    def test_sign_in_is_what_desktop_recorded(self):
+        self.c.backend.addAccount("Work", "", "", "", "", B)
+        self.assertEqual((self.row()["signIn"], self.row()["confirmed"]), ("Signed in, reported by Claude Desktop", True))
+        self.p.sign_in(B, signed_in=None)
+        self.assertEqual((self.row()["signIn"], self.row()["confirmed"]), ("Not confirmed", False))
+        self.p.sign_in(B, signed_in=False)
+        self.assertFalse(self.row()["active"], "a login page is not an active account")
+        self.p.sign_in(B)
         self.p.running = False
-        self.c.refresh(force=True)
-        work = next(r for r in self.rows() if r["name"] == "Work")
-        self.assertEqual(work["stateLabel"], "Last active", "Desktop closed: only what it last recorded")
+        self.assertEqual(self.row()["stateLabel"], "Last active", "Desktop closed: only what it last recorded")
 
-    def test_a_switch_you_confirmed_marks_sign_in_confirmed(self):
+    def test_saved_login_is_shown(self):
+        self.p.sign_in(A)
         self.c.backend.addAccount("Work", "", "", "", "", B)
-        self.svc.journal.append("op1", "PREPARING", target="Work", target_uuid=B, from_uuid=A)
-        self.svc.journal.append("op1", "COMPLETED", target="Work", target_uuid=B, from_uuid=A)
+        self.assertEqual((self.row()["signIn"], self.row()["confirmed"]), ("No saved login: you sign in once", False))
+        self.p.save_login(B)
+        self.assertEqual((self.row()["signIn"], self.row()["confirmed"]), ("Saved: one-click switch", True))
+
+
+class SwitchCommand(Base):
+    def setUp(self):
+        super().setUp()
+        self.svc.registry.add("Work", B)
+        self.personal = self.svc.registry.add("Marija's account", A, email="m@example.com")
+
+    def test_by_name_or_email_and_unknown(self):
+        for name in ("marija's ACCOUNT", " m@example.com "):
+            self.c.switch_to(name)
+            self.assertEqual(self.c.engine.op.account.id, self.personal.id)
+            self.c.engine.cancel()
+        op = self.c.engine.op
+        self.c.switch_to("nobody")
+        self.c.switch_to("")
+        self.assertIs(self.c.engine.op, op)
+
+    def test_reaches_the_running_instance(self):
+        from switcher.ui.app import send_to_instance
+        got = []
+        server = listen("cdam-test-switch", lambda p=None: None, on_switch=got.append)
+        self.addCleanup(server.close)
+        self.assertTrue(send_to_instance("switch Marija's account", "cdam-test-switch"))
+        spin(ms=100)
+        self.assertEqual(got, ["Marija's account"])
+
+    def test_window_closes_itself_after_a_clean_switch_only(self):
+        self.c.switch_to("m@example.com")
+        op, shown = self.c.engine.op, self.c.progress.window
+        self.assertTrue(shown.isVisible())
+        self.c.close_progress(object())
+        self.assertTrue(shown.isVisible(), "a newer switch keeps its window")
+        self.c.close_progress(op)
+        self.assertFalse(shown.isVisible())
+
+    def test_file_watch_follows_the_folder_that_was_put_in_place(self):
+        self.p.save_login(A)
+        self.svc.logins.activate(A)
         self.c.refresh(force=True)
-        work = next(r for r in self.rows() if r["name"] == "Work")
-        self.assertTrue(work["confirmed"])
-        self.assertTrue(work["signIn"].startswith("Confirmed by you"))
+        seen = []
+        self.c.watcher.fileChanged.connect(seen.append)
+        with open(self.p.data / "config.json", "a") as f:
+            f.write(" ")
+        spin(ms=300)
+        self.assertEqual(seen, [str(self.p.data / "config.json")])
 
 
 class QmlActions(Base):
@@ -398,6 +453,61 @@ class BackupsAndIntro(QmlActions):
         [b] = self.c.backend.backups
         self.assertEqual(self.c.backend.deleteBackup(b["id"]), "")
         self.assertEqual(self.c.backend.backups, [])
+
+    def test_ticked_backups_are_deleted_after_a_confirmation(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        self.svc.settings.set("onboarding_done", True)
+        for _ in range(3):
+            self.assertEqual(self.c.backend.backupNow(), "")
+        self.c.show_window("backups")
+        spin()
+        keep, *old = [b["id"] for b in self.c.backend.backups]
+        page, dialog = self.qml("backupsPage"), self.qml("confirmDialog")
+        self.js(page, f"tick('{old[0]}', true); tick('{old[1]}', true)")
+        self.js(page, "remove(chosen)")
+        self.assertEqual(dialog.property("title"), "Delete 2 backups?")
+        QTest.keyClick(self.win, Qt.Key.Key_Return)
+        spin(ms=300)
+        self.assertFalse(dialog.property("visible"))
+        self.assertEqual(len(self.svc.backups.list()), 3, "Enter answers Cancel, never Delete")
+        self.js(page, "remove(chosen)")
+        self.js(dialog, "close(); onConfirm()")
+        self.assertEqual([b.id for b in self.svc.backups.list()], [keep])
+        self.js(page, "remove(items)")
+        self.assertIn("No usable backup is left", dialog.property("text"))
+        self.assertEqual(self.warnings, [])
+
+    def test_delete_several_reports_what_failed_and_waits_for_a_recovery(self):
+        from switcher.services.backups import JOURNAL
+        b = self.c.backend
+        self.assertEqual(b.backupNow(), "")
+        [one] = [x["id"] for x in b.backups]
+        note = self.svc.backups.root / JOURNAL
+        note.write_text('{"step": "swapping", "backup": "x"}')
+        self.assertIn("Finish the recovery first", b.deleteBackups([one]))
+        self.assertEqual(len(b.backups), 1, "a cut-off restore may still need it")
+        note.unlink()
+        self.assertTrue(b.deleteBackups([one, "../../etc"]).startswith("Deleted 1 of 2. Not deleted: "))
+        self.assertEqual(b.backups, [])
+
+    def test_a_page_scrolls_to_the_control_that_gets_keyboard_focus(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtQuick import QQuickWindow
+        from PySide6.QtTest import QTest
+        self.svc.settings.set("onboarding_done", True)
+        self.c.show_window("settings")
+        self.win.resize(760, 520)
+        self.assertIsInstance(self.win, QQuickWindow)
+        self.qml("settingsPage").setProperty("section", "switching")
+        spin(ms=300)
+        for _ in range(45):
+            QTest.keyClick(self.win, Qt.Key.Key_Tab)
+            spin(3)
+            f = self.win.activeFocusItem()
+            y = f.mapToItem(self.win.contentItem(), 0, 0).y()
+            self.assertTrue(0 <= y and y + f.height() <= self.win.height(), f"{f.metaObject().className()} at {y}")
+        self.assertEqual(self.warnings, [])
 
     def test_export_preview_and_import_through_the_app(self):
         out = Path(self.svc.config_dir).parent / "profiles.json"

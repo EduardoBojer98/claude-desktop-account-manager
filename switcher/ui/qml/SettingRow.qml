@@ -12,6 +12,9 @@ Item {
     Layout.fillWidth: true
     implicitHeight: Math.max(text.implicitHeight, slot.childrenRect.height) + 22
     opacity: enabled ? 1 : 0.5
+    Component.onCompleted: {        // screen readers: the control is called what the row is called
+        for (const c of slot.children) if (c.label !== undefined) c.label = Qt.binding(() => r.title)
+    }
 
     RowLayout {
         anchors.fill: parent

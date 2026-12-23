@@ -48,7 +48,7 @@ def install(appimage: str, appdir: str | None, replace: bool = False, env=os.env
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text("[Desktop Entry]\nType=Application\nName=Claude Desktop Account Manager\nGenericName=Account Manager\n"
-                   "Comment=Profiles and guided switching for your Claude Desktop accounts\n"
+                   "Comment=Profiles and one-click switching for your Claude Desktop accounts\n"
                    f"Exec={_desktop_quote(str(exe))}\nIcon={NAME}\nTerminal=false\nCategories=Utility;\n"
                    f"Keywords=claude;account;switch;profile;\nStartupWMClass={NAME}\n"
                    f"SingleMainWindow=true\n{MARK}\n")

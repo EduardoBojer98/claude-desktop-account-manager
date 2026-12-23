@@ -15,13 +15,13 @@ from switcher.core import logs
 from switcher.core.engine import LABELS, TERMINAL, State, SwitchEngine
 from switcher.services.notifications import Notifier
 
-from .backend import Backend
+from .backend import Backend, fmt_epoch
 from .dialogs import SwitchProgressWindow
 from .tray import Tray
 from .updates import Updates
 
 log = logging.getLogger("switcher")
-USAGE_TEXT = "Usage: not set up yet"
+DONE_CLOSE_MS = 3000
 TRAY_FG = {"light": "#E8E8E8", "dark": "#1B1C1E"}   # glyph colour for dark / light bars
 
 
@@ -43,8 +43,8 @@ class Controller(QObject):
             self.set_autostart(True)
         self.watcher.fileChanged.connect(lambda *_: (self.debounce.start(), self.tick_engine()))
         self.watcher.directoryChanged.connect(lambda *_: (self.debounce.start(), self.tick_engine()))
-        self.engine = SwitchEngine(svc.platform, svc.registry, svc.settings, svc.sessions, svc.journal, self.notifier,
-                                   on_change=self.on_switch_change)
+        self.engine = SwitchEngine(svc.platform, svc.registry, svc.settings, svc.sessions, svc.logins, svc.journal, self.notifier,
+                                   on_change=self.on_switch_change, terminal=svc.terminal)
         self.updates = Updates(svc.settings, svc.config_dir, start_timers=start_update_timers)
         self.backend = Backend(svc, self.engine, self)
         self.updates.changed.connect(self.backend.updateChanged)
@@ -73,7 +73,10 @@ class Controller(QObject):
     def tray_usable(self) -> bool:
         return bool(self.svc.settings.get("tray_enabled") and self.tray_available())
 
-    def watch(self):
+    def watch(self, renew: bool = False):
+        """renew: a switch puts another folder at the same path, and a watch follows the old folder."""
+        if renew and (old := self.watcher.files() + self.watcher.directories()):
+            self.watcher.removePaths(old)
         want = [str(p) for p in self.svc.platform.watch_paths() if p.exists()]
         have = set(self.watcher.files()) | set(self.watcher.directories())
         missing = [p for p in want if p not in have]  # atomic replaces drop file watches
@@ -82,7 +85,7 @@ class Controller(QObject):
 
     def refresh(self, force: bool = False):
         svc = self.svc
-        self.watch()
+        self.watch(renew=force)
         try:
             snap = svc.detector.snapshot()
         except Exception:  # detection must never take the app down
@@ -101,7 +104,10 @@ class Controller(QObject):
         s = svc.settings
         colors = {a.id: svc.registry.color_of(a) for a in svc.registry.accounts}
         sync = "Synced after each switch, after a backup" if s.get("sync_sessions") else "Sync turned off"
-        self.tray.render(snap, sync, USAGE_TEXT, autostart, switching,
+        used = svc.usage()
+        usage = "\n".join(f"{a.nickname}: {used[a.id].short()} ({fmt_epoch(used[a.id].at)})"
+                          for a in svc.registry.accounts if a.id in used) or "Nothing recorded by Claude Desktop yet"
+        self.tray.render(snap, sync, usage, autostart, switching,
                          show_info=s.get("tray_show_account_info"), tooltip_account=s.get("tray_tooltip_account"),
                          colors=colors)
         self.backend.update(snap)
@@ -159,9 +165,21 @@ class Controller(QObject):
             if self.show_window("accounts"):
                 self.backend.request.emit("name", v.key)
             return
-        ok, msg = self.engine.start(v.account.id)
+        self._start(v.account)
+
+    def switch_to(self, name: str):
+        """--switch NAME: a profile name or its email label."""
+        want = name.strip().casefold()
+        a = next((a for a in self.svc.registry.accounts if want in (a.nickname.casefold(), (a.email or "").casefold())), None)
+        if a is None:
+            self.tray.message("warning", "Switch account", f"No profile is called {name!r}.")
+        else:
+            self._start(a)
+
+    def _start(self, account):
+        ok, msg = self.engine.start(account.id)
         if not ok:
-            self.tray.message("info", f"Switch to {v.label}", msg)
+            self.tray.message("info", f"Switch to {account.nickname}", msg)
 
     # ------------------------------------------------------------ switching
     def tick_engine(self):
@@ -171,6 +189,11 @@ class Controller(QObject):
     def show_progress(self):
         if self.progress is not None:
             self.progress.show()
+
+    def close_progress(self, op):
+        """A switch that went well needs no click; anything else stays on screen."""
+        if self.progress is not None and self.engine.op is op:
+            self.progress.close()
 
     def on_switch_change(self, op):
         s = self.svc.settings
@@ -190,6 +213,8 @@ class Controller(QObject):
             self.switch_timer.start()
         if not busy:
             self.switch_timer.stop()
+            if op.state == State.COMPLETED and not op.warnings:
+                QTimer.singleShot(DONE_CLOSE_MS, lambda: self.close_progress(op))
             self.tray.flash("success" if op.state == State.COMPLETED else "error"
                             if op.state == State.FAILED else "warning")
         QTimer.singleShot(0, lambda: self.refresh(force=True))  # never re-enter the engine from its callback
@@ -200,8 +225,6 @@ class Controller(QObject):
             e.confirm()
         elif name == "cancel":
             e.cancel()
-        elif name in ("final_yes", "final_no"):
-            e.confirm_final(name == "final_yes")
         elif name == "wait":
             e.wait_longer()
         elif name == "force" and self.svc.settings.get("allow_force_close"):
@@ -222,6 +245,8 @@ class Controller(QObject):
         svc, s = self.svc, self.svc.settings
         if key in ("debug_logging", "log_retention"):
             logs.apply(s.get("debug_logging"), s.get("log_retention"))
+        elif key == "theme" and self.progress is not None:
+            self.progress.window.setProperty("themeMode", s.get("theme"))
         elif key == "tray_icon_color":
             self.tray.set_color(TRAY_FG[s.get("tray_icon_color")])
         elif key == "tray_enabled":

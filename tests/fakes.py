@@ -5,6 +5,7 @@ from pathlib import Path
 
 from switcher.core.models import DesktopStatus
 from switcher.platform.base import IMPLEMENTED, Capability, Platform
+from switcher.platform.linux import LinuxPlatform
 
 A = "aaaaaaaa-0000-4000-8000-000000000001"
 B = "bbbbbbbb-0000-4000-8000-000000000002"
@@ -49,9 +50,23 @@ class FakePlatform(Platform):
     def capabilities(self):
         return {"desktop_detection": Capability(IMPLEMENTED)}
 
+    exchange = LinuxPlatform.exchange
+
     # helpers to shape the fake Desktop
-    def sign_in(self, account, org=ORG):
-        (self.data / "config.json").write_text(json.dumps({"lastKnownAccountUuid": account, "lastActiveOrgUuid": org}))
+    def sign_in(self, account, org=ORG, signed_in=True):
+        c = {"lastKnownAccountUuid": account, "lastActiveOrgUuid": org}
+        if signed_in is not None:
+            c["windowSizeWasSignedIn"] = signed_in
+        (self.data / "config.json").write_text(json.dumps(c))
+
+    def save_login(self, account, org=ORG, signed_in=True):
+        """A waiting data folder, as an earlier switch leaves it."""
+        d = self.root / "Claude-accounts" / account
+        d.mkdir(parents=True)
+        (d / "config.json").write_text(json.dumps({"lastKnownAccountUuid": account, "lastActiveOrgUuid": org,
+                                                   "windowSizeWasSignedIn": signed_in}))
+        (d / "Cookies").write_text(f"login of {account}")
+        return d
 
     def add_sessions(self, account, n, org=ORG):
         d = self.data / "claude-code-sessions" / account / org

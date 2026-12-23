@@ -22,8 +22,8 @@ QtObject {
     // text
     readonly property color text: dark ? "#ECEDEE" : "#1B1C1E"
     readonly property color textSecondary: dark ? "#B0B3B9" : "#4C5056"
-    readonly property color muted: dark ? "#8A8E96" : "#6E727A"
-    readonly property color placeholder: dark ? "#6B6F76" : "#9A9DA3"
+    readonly property color muted: dark ? "#959AA2" : "#5F636B"          // 4.5:1 or more, also on hover and selected
+    readonly property color placeholder: dark ? "#8A8E96" : "#6E727A"
     // status
     readonly property color accent: dark ? "#5A8F7B" : "#3E7A63"
     readonly property color accentStrong: dark ? "#7DB59D" : "#2F6852"   // accent as text

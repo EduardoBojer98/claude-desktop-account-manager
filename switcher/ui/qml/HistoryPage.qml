@@ -5,10 +5,12 @@ import "." as S
 
 S.Page {
     id: page
+    objectName: "historyPage"
     readonly property var items: backend.historyItems
     property var selected: null
+    function show(h) { selected = h; detail.open() }
     function tone(state) {
-        return state === "COMPLETED" ? S.Theme.accent : state === "FAILED" ? S.Theme.danger
+        return state === "COMPLETED" ? S.Theme.accentStrong : state === "FAILED" ? S.Theme.danger
              : state === "INCONCLUSIVE" ? S.Theme.warning : S.Theme.muted
     }
     function glyph(state) {
@@ -23,10 +25,10 @@ S.Page {
             Layout.fillWidth: true
             Layout.leftMargin: 10; Layout.rightMargin: 10; Layout.bottomMargin: 8
             spacing: 12
-            component H: Text { color: S.Theme.muted; font.pixelSize: S.Theme.fontCaption; font.weight: Font.Medium }
+            component H: Text { color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall }
             H { text: "Switch"; Layout.fillWidth: true; Layout.leftMargin: 34 }
             H { text: "Result"; Layout.preferredWidth: 120 }
-            H { text: "Sync"; Layout.preferredWidth: 150 }
+            H { text: "Session sync"; Layout.preferredWidth: 150; visible: !page.narrow }
             H { text: "When"; Layout.preferredWidth: 120 }
             H { text: "Duration"; Layout.preferredWidth: 70 }
         }
@@ -40,13 +42,16 @@ S.Page {
                 radius: S.Theme.radius
                 color: ma.containsMouse ? S.Theme.hover : "transparent"
                 activeFocusOnTab: true
-                Keys.onReturnPressed: { page.selected = modelData; detail.open() }
+                Keys.onReturnPressed: page.show(modelData)
+                Keys.onSpacePressed: page.show(modelData)
+                Accessible.focusable: true
+                Accessible.onPressAction: page.show(modelData)
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.from + " to " + modelData.to + ", " + modelData.result
                 Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"
                             border.width: parent.activeFocus ? 1.5 : 0; border.color: S.Theme.accent }
                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: { page.selected = modelData; detail.open() } }
+                            onClicked: page.show(modelData) }
                 RowLayout {
                     anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                     spacing: 12
@@ -68,7 +73,7 @@ S.Page {
                     Text { text: modelData.result; color: page.tone(modelData.state); font.pixelSize: S.Theme.fontSmall
                            font.weight: Font.DemiBold; Layout.preferredWidth: 120 }
                     Text { text: modelData.syncText; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall
-                           elide: Text.ElideRight; Layout.preferredWidth: 150 }
+                           elide: Text.ElideRight; Layout.preferredWidth: 150; visible: !page.narrow }
                     Text { text: modelData.when; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall; Layout.preferredWidth: 120 }
                     Text { text: modelData.duration; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall; Layout.preferredWidth: 70 }
                 }
@@ -85,6 +90,7 @@ S.Page {
 
     S.Modal {
         id: detail
+        objectName: "historyDetail"
         readonly property var h: page.selected || ({})
         title: (h.from || "") + "  →  " + (h.to || "")
         subtitle: (h.when || "") + (h.duration ? "  ·  " + h.duration : "") + "  ·  " + (h.result || "")
@@ -94,19 +100,18 @@ S.Page {
             visible: (detail.h.state || "") !== "COMPLETED"
             kind: detail.h.state === "FAILED" ? "danger" : "warning"
             title: detail.h.failedStage ? "Stopped at: " + detail.h.failedStage : (detail.h.result || "")
-            text: detail.h.message || ""
+            text: [detail.h.message, detail.h.recovery].filter(x => x).join("\n")      // what happened, then what to do
         }
-        S.KeyValue { visible: !!detail.h.recovery; Layout.fillWidth: true; label: "RECOVERY"; value: detail.h.recovery || "" }
         GridLayout {
             Layout.fillWidth: true
             columns: 2; columnSpacing: 20; rowSpacing: 10
-            S.KeyValue { Layout.fillWidth: true; label: "FROM ACCOUNT"; mono: true; value: detail.h.from_uuid || ""; placeholder: "None" }
-            S.KeyValue { Layout.fillWidth: true; label: "TO ACCOUNT"; mono: true; value: detail.h.to_uuid || "" }
-            S.KeyValue { Layout.fillWidth: true; label: "SESSION SYNC"; value: detail.h.syncText || "" }
-            S.KeyValue { Layout.fillWidth: true; label: "BACKUP"; mono: true; copyable: true
+            S.KeyValue { Layout.fillWidth: true; label: "From account"; mono: true; value: detail.h.from_uuid || ""; placeholder: "None" }
+            S.KeyValue { Layout.fillWidth: true; label: "To account"; mono: true; value: detail.h.to_uuid || "" }
+            S.KeyValue { Layout.fillWidth: true; label: "Session sync"; value: detail.h.syncText || "" }
+            S.KeyValue { Layout.fillWidth: true; label: "Backup"; mono: true; copyable: true
                          value: detail.h.sync ? (detail.h.sync.backup || "") : ""; placeholder: "No backup made" }
         }
-        Text { text: "STEPS"; color: S.Theme.muted; font.pixelSize: S.Theme.fontCaption; font.weight: Font.Medium }
+        Text { text: "Steps"; color: S.Theme.muted; font.pixelSize: S.Theme.fontCaption; font.weight: Font.Medium }
         ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(steps.implicitHeight, 220)

@@ -5,17 +5,27 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "claude-desktop-account-manager"
 dynamic = ["version"]
-description = "Profiles, guided switching, session sync and verified backups for multiple Claude Desktop accounts"
+description = "Profiles, one-click switching, session sync and verified backups for multiple Claude Desktop accounts"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Eduardo Eugen Bojer" }]
 requires-python = ">=3.11"
 dependencies = ["PySide6-Essentials>=6.8"]
-classifiers = ["Operating System :: POSIX :: Linux", "Environment :: X11 Applications :: Qt"]
+keywords = ["claude", "claude-desktop", "claude-code", "account-switcher", "multi-account", "backup", "system-tray", "linux", "pyside6", "qml"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Utilities",
+]
 
 [project.urls]
 Homepage = "https://github.com/EduardoBojer98/claude-desktop-account-manager"
+Source = "https://github.com/EduardoBojer98/claude-desktop-account-manager"
 Issues = "https://github.com/EduardoBojer98/claude-desktop-account-manager/issues"
 Changelog = "https://github.com/EduardoBojer98/claude-desktop-account-manager/blob/main/CHANGELOG.md"
 

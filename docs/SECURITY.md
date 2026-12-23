@@ -4,13 +4,14 @@
 
 | Source | What | Why |
 |---|---|---|
-| `~/.config/Claude/config.json` | `lastKnownAccountUuid`, `lastActiveOrgUuid` | which account Desktop is on (evidence, not proof of sign-in) |
+| `config.json` in `~/.config/Claude` and `~/.config/Claude-accounts/*` | `lastKnownAccountUuid`, `lastActiveOrgUuid`, `windowSizeWasSignedIn` | which account a folder belongs to and whether it is signed in |
 | `~/.config/Claude/claude-code-sessions/` | folder names, entry files | accounts seen on this computer; backup and sync |
+| `plan-usage-history.json` in the same folders | usage percentages, time, organization | the Usage page |
 | `~/.claude.json` | `oauthAccount` email, org name, plan for the same UUID | profile details, if the Claude Code CLI uses the same account |
 | `/proc` | process names and owners | whether Claude Desktop is running |
 
-It never reads cookies, tokens, the keyring, KWallet or `~/.claude/.credentials.json`, and never changes
-`~/.claude` or Claude's sign-in state.
+It never uses other keys of `config.json`, never opens cookies, tokens, the keyring, KWallet or
+`~/.claude/.credentials.json`. Of each running `claude` process it reads one environment variable, `CLAUDE_CONFIG_DIR`.
 
 ## What the app writes
 
@@ -30,9 +31,17 @@ Everything lives in `~/.config/claude-desktop-account-manager` (folders 0700, fi
 Outside it: `$XDG_RUNTIME_DIR/claude-desktop-account-manager.pid` (0600, so the uninstaller can find the app), and,
 only if you turn on start at login, `~/.config/autostart/claude-desktop-account-manager.desktop`.
 
-The only change to Claude Desktop's own files: during a switch, and after a verified backup, missing entries are
-added to `claude-code-sessions/<account>/<org>/`. Existing entries are never changed or deleted. A restore,
+Changes to Claude Desktop's own files, only during a switch: whole data folders are exchanged between
+`~/.config/Claude` and `~/.config/Claude-accounts/` (0700). **Each waiting folder holds a valid Claude login**, exactly as
+Desktop stored it; keep it out of backups you share. Removing a profile or uninstalling doesn't delete these folders.
+Also, after a verified backup, missing entries are added to `claude-code-sessions/<account>/<org>/`, newer archive states are applied there, and sessions
+deleted in one account are removed from every account's list. A restore,
 which you start yourself, replaces that one folder and keeps the old one next to it.
+
+Changes to Claude Code's files, only during a switch and only with "Switch the terminal and VS Code too" on:
+`~/.claude/.credentials.json` is moved (never opened) to `~/.claude-accounts/<account>/` and the target's file is moved in;
+`oauthAccount` in `~/.claude.json` is changed to match, and nothing else in it. **Each waiting folder holds a valid login.**
+If you have a rule that keeps tools away from `~/.claude/.credentials.json`, add `~/.claude-accounts/` to it.
 
 ## Network
 

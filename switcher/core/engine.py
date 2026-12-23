@@ -1,8 +1,8 @@
 """Switching engine: a state machine driven by tick(). No Qt, no OS calls except through the Platform.
 
-Order (Phase 1 decision): the user signs in while Desktop runs -> verify -> close Desktop -> sync -> relaunch ->
-verify again. Success is reported only after the final identity check. Nothing is ever force-closed without
-force_close(confirmed=True), and authentication is never rolled back.
+Order: close Desktop -> sync the session list and put the account's own data folder in place (services.logins) ->
+reopen -> sign in only if that folder has no valid login -> check what Desktop reports. Nothing is ever force-closed
+without force_close(confirmed=True).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from enum import Enum
 from typing import Callable
 
 from .journal import Journal
-from .models import Account, SyncResult, now_iso
+from .models import Account, Identity, SyncResult, now_iso
 from .registry import AccountRegistry
 from .settings import Settings
 from .verification import verify
@@ -26,7 +26,7 @@ class State(str, Enum):
     IDLE = "IDLE"
     PREPARING = "PREPARING"
     WAITING_FOR_SIGN_IN = "WAITING_FOR_SIGN_IN"
-    VERIFYING_ACCOUNT = "VERIFYING_ACCOUNT"
+    VERIFYING_ACCOUNT = "VERIFYING_ACCOUNT"   # only in history written before 0.3.0
     CLOSING_DESKTOP = "CLOSING_DESKTOP"
     SYNCHRONIZING = "SYNCHRONIZING"
     RESTARTING_DESKTOP = "RESTARTING_DESKTOP"
@@ -38,15 +38,15 @@ class State(str, Enum):
 
 
 TERMINAL = {State.COMPLETED, State.FAILED, State.CANCELLED, State.INCONCLUSIVE}
-STEPS = (State.PREPARING, State.WAITING_FOR_SIGN_IN, State.VERIFYING_ACCOUNT, State.CLOSING_DESKTOP,
-         State.SYNCHRONIZING, State.RESTARTING_DESKTOP, State.FINAL_VERIFICATION)
+STEPS = (State.PREPARING, State.CLOSING_DESKTOP, State.SYNCHRONIZING, State.RESTARTING_DESKTOP,
+         State.WAITING_FOR_SIGN_IN, State.FINAL_VERIFICATION)
 LABELS = {
     State.IDLE: "Idle",
     State.PREPARING: "Preparing switch",
-    State.WAITING_FOR_SIGN_IN: "Waiting for sign-in",
+    State.WAITING_FOR_SIGN_IN: "Checking sign-in",
     State.VERIFYING_ACCOUNT: "Verifying account",
     State.CLOSING_DESKTOP: "Closing Claude Desktop",
-    State.SYNCHRONIZING: "Synchronizing sessions",
+    State.SYNCHRONIZING: "Switching account and sessions",
     State.RESTARTING_DESKTOP: "Restarting Claude Desktop",
     State.FINAL_VERIFICATION: "Verifying final account",
     State.COMPLETED: "Completed",
@@ -54,8 +54,8 @@ LABELS = {
     State.CANCELLED: "Cancelled",
     State.INCONCLUSIVE: "Sign-in not confirmed",
 }
-FINAL_SETTLE_S = 3      # Desktop may rewrite config.json while it starts
-FINAL_WAIT_S = 30       # how long a missing identity after relaunch is tolerated
+SETTLE_S = 6            # Desktop records an ended login about 2 s after it starts; before that the file is old
+TERMINAL_WAIT_S = 5     # Desktop's own Claude Code sessions can outlive it for a moment
 SYNC_EXIT_WAIT_S = 15   # Electron helper processes can outlive the main one; the sync tool sees them as running
 # States where Desktop may have been closed by us, so recovery must say "open it again".
 DESKTOP_MAYBE_CLOSED = {State.CLOSING_DESKTOP, State.SYNCHRONIZING, State.RESTARTING_DESKTOP}
@@ -77,10 +77,12 @@ class Operation:
     entered: float = 0.0
     desktop_pid: int | None = None
     quit_requested: bool = False
-    launched: bool = False
     closed_by_us: bool = False
     done_states: list[State] = field(default_factory=list)
-    identity_mtime_before: int | None = None
+    switched: bool = False              # the target's data folder is in place
+    sign_in_asked: bool = False
+    terminal_open: int = 0              # Claude Code sessions outside Desktop when the switch was asked for
+    terminal_note: str = ""
     checks: list[dict] = field(default_factory=list)   # final evidence: {name, value, ok: True|False|None}
 
     @property
@@ -93,13 +95,16 @@ class Operation:
 
 
 class SwitchEngine:
-    def __init__(self, platform, registry: AccountRegistry, settings: Settings, sessions,
+    def __init__(self, platform, registry: AccountRegistry, settings: Settings, sessions, logins,
                  journal: Journal, notifier=None,
-                 on_change: Callable[[Operation], None] | None = None, clock: Callable[[], float] = time.monotonic):
+                 on_change: Callable[[Operation], None] | None = None, clock: Callable[[], float] = time.monotonic,
+                 terminal=None):
         self.platform = platform
         self.registry = registry
         self.settings = settings
         self.sessions = sessions          # services.session_sync.SessionSync
+        self.logins = logins              # services.logins.LoginStore
+        self.terminal = terminal          # services.terminal.TerminalLogins
         self.journal = journal
         self.notifier = notifier
         self.on_change = on_change
@@ -140,11 +145,17 @@ class SwitchEngine:
                             started=now, entered=now)
         if not self.settings.get("sync_sessions"):
             self.op.warnings.append("Session sync is turned off in settings: it will be skipped.")
-        msg = (f"After you sign in as {acct.nickname}, Claude Desktop will be closed and reopened."
-               + (" Every Code-tab session in it stops: finish or save any work you want to continue first."
-                  if self.settings.get("warn_active_work") else ""))
-        self._enter(State.PREPARING, msg)
-        if self.settings.get("confirm_before_switch"):
+        running = self.platform.code_sessions() if self.settings.get("warn_active_work") else 0
+        saved = self.logins.saved(acct.account_uuid)
+        msg = "Claude Desktop will be closed and reopened."
+        if not saved:
+            msg += f" {acct.nickname} has no valid saved login. Don't sign out yourself: sign in when it reopens, then it is kept."
+        if running:
+            msg += (f" {running} Claude Code session{'s are' if running != 1 else ' is'} open in it and will stop: "
+                    "finish or save any work you want to continue first.")
+        terminal_msg = self._terminal_preview()
+        self._enter(State.PREPARING, msg + terminal_msg)
+        if self.settings.get("confirm_before_switch") and (running or not saved or terminal_msg):
             self.op.needs = "confirm_start"
             self._changed()
         else:
@@ -155,40 +166,17 @@ class SwitchEngine:
         if self.busy and self.op.state == State.PREPARING:
             self.op.needs = None
             self._notify("switch_started", f"Switching to {self.op.label}", "")
-            self._enter_waiting()
+            self._enter(State.CLOSING_DESKTOP, "Closing Claude Desktop…")
+            self._tick_closing()
 
     def cancel(self) -> bool:
         if not self.busy:
             return False
         op = self.op
-        if op.state == State.FINAL_VERIFICATION and op.needs == "confirm_final":
-            self._inconclusive("Closed without confirming what Claude Desktop shows.")
-            return True
-        recovery = f"Still signed in as {self._current_label()}. Nothing was rolled back."
-        if op.closed_by_us or op.state in (State.SYNCHRONIZING, State.RESTARTING_DESKTOP):
-            recovery += " Claude Desktop was closed by the switch: open it again yourself."
-        op.recovery = recovery
+        op.recovery = self._where()
+        if (op.closed_by_us or op.switched) and self.platform.desktop_status().running is False:
+            op.recovery += " Claude Desktop was closed by the switch: open it again yourself."
         self._enter(State.CANCELLED, f"Switch to {op.label} cancelled at: {LABELS[op.state]}.")
-        return True
-
-    def confirm_final(self, shows_target: bool) -> bool:
-        """The user's own look at Claude Desktop: the only confirmation of sign-in this app accepts."""
-        op = self.op
-        if not (self.busy and op.state == State.FINAL_VERIFICATION and op.needs == "confirm_final"):
-            return False
-        op.checks[-1] = {"name": "Sign-in", "value": "confirmed by you" if shows_target else "denied by you",
-                         "ok": shows_target}
-        if not shows_target:
-            self._fail(f"You reported that Claude Desktop does not show {op.label}.",
-                       f"Sign in as {op.label} in Claude Desktop. Synced sessions stay in place; nothing was rolled back.")
-            return True
-        a = self.registry.by_uuid(op.account.account_uuid)
-        if a is not None:
-            a.last_used_at = now_iso()
-            self.registry.save()
-        summary = op.sync.summary() if op.sync else "no sync"
-        self._enter(State.COMPLETED, f"Signed in as {op.label}, confirmed by you. {summary}.")
-        self._notify("switch_completed", f"Switched to {op.label}", summary)
         return True
 
     def wait_longer(self) -> None:
@@ -221,9 +209,8 @@ class SwitchEngine:
             return
         try:
             {
-                State.PREPARING: lambda: None,
+                State.PREPARING: self._tick_preparing,
                 State.WAITING_FOR_SIGN_IN: self._tick_waiting,
-                State.VERIFYING_ACCOUNT: self._tick_verifying,
                 State.CLOSING_DESKTOP: self._tick_closing,
                 State.SYNCHRONIZING: self._tick_sync,
                 State.RESTARTING_DESKTOP: self._tick_restarting,
@@ -231,72 +218,53 @@ class SwitchEngine:
             }[self.op.state]()
         except Exception as e:  # a bug must stop the switch visibly, never leave it half-done in silence
             log.exception("switch engine error")
-            self._fail(f"Unexpected error: {e}", "See the log folder. Nothing was rolled back.")
+            self._fail(f"Unexpected error: {e}", f"See the log folder. {self._where()}")
 
     # ---------------------------------------------------------------- states
-    def _enter_waiting(self):
+    def _tick_preparing(self):
+        """Signing out by hand before Continue ends the login that the switch would have kept: say so."""
         op = self.op
-        self._enter(State.WAITING_FOR_SIGN_IN, self._sign_in_instruction())
-        st = self.platform.desktop_status()
-        if st.running is False:
-            try:
-                self.platform.launch_desktop(self._desktop_command())
-                op.launched = True
-                op.message = f"Opening Claude Desktop so you can sign in as {op.label}…"
-            except (OSError, NotImplementedError) as e:
-                return self._fail(f"Could not open Claude Desktop to sign in: {e}",
-                                  "Open Claude Desktop yourself and start the switch again.")
-        self._notify("auth_required", f"Sign in as {op.label}",
-                     "In Claude Desktop: sign out, then sign in with that account.")
-        self._changed()
-
-    def _sign_in_instruction(self) -> str:
-        return f"In Claude Desktop, sign out, then sign in as {self.op.label}."
-
-    def _tick_waiting(self):
-        op = self.op
-        if self._elapsed() > self.settings.get("sign_in_timeout_s"):
-            return self._fail("Timed out waiting for sign-in.",
-                              f"Nothing was changed. Still signed in as {self._current_label()}. Try again when ready.")
         ident = self.platform.active_identity()
-        target = op.account.account_uuid
-        if ident is not None and ident.account_uuid == target:
-            return self._enter(State.VERIFYING_ACCOUNT, f"Signed in as {op.label}: verifying…")
-        if ident is None:
-            msg = f"Signed out. Now sign in as {op.label}."
-        elif ident.account_uuid == op.from_uuid:
-            msg = self._sign_in_instruction()
-        else:
-            other = self.registry.by_uuid(ident.account_uuid)
-            name = other.nickname if other else f"account {ident.account_uuid[:8]}"
-            msg = f"That is {name}, not {op.label}. Sign out and sign in as {op.label}."
+        now = ident.account_uuid if ident else None
+        if not op.from_uuid or now == op.from_uuid:
+            return
+        msg = (f"You signed out of {self._name(op.from_uuid)} yourself, so its login is not kept: you will sign in to it "
+               "once more next time. ")
+        msg += (f"Press Continue to finish the switch to {op.label}." if now == op.account.account_uuid
+                else f"Press Continue, then sign in as {op.label} when Claude Desktop reopens.")
         if msg != op.message:
             op.message = msg
             self._changed()
 
-    def _tick_verifying(self):
+    def _tick_waiting(self):
         op = self.op
-        v = verify(op.account, self.platform.active_identity())
-        if not v.ok:  # changed again between ticks: keep waiting, don't fail
-            log.info("switch %s: verification did not hold (%s); waiting again", op.id[:8], v.reason)
-            op.state = State.WAITING_FOR_SIGN_IN
-            op.message = v.reason
-            self._changed()
+        if not op.sign_in_asked and self._elapsed() < SETTLE_S:
             return
         ident = self.platform.active_identity()
-        self.registry.mark_seen(ident.account_uuid, ident.org_uuid)
-        self._enter(State.CLOSING_DESKTOP, f"Verified: signed in as {op.label}. Closing Claude Desktop…")
-        self._tick_closing()
+        if ident is not None and ident.account_uuid == op.account.account_uuid:
+            return self._enter(State.FINAL_VERIFICATION, "Checking what Claude Desktop reports…")
+        if self._elapsed() > self.settings.get("sign_in_timeout_s"):
+            return self._fail("Timed out waiting for sign-in.", self._where())
+        if ident is None:
+            msg = f"In Claude Desktop, sign in as {op.label}. The login is kept for next time."
+        else:
+            msg = f"That is {self._name(ident.account_uuid)}, not {op.label}. Sign out and sign in as {op.label}."
+        if not op.sign_in_asked:
+            op.sign_in_asked = True
+            self._notify("auth_required", f"Sign in as {op.label}", "Claude Desktop has no valid login for this account.")
+        if msg != op.message:
+            op.message = msg
+            self._changed()
 
     def _tick_closing(self):
         op = self.op
         st = self.platform.desktop_status()
         if st.running is False:
-            self._enter(State.SYNCHRONIZING, "Claude Desktop is closed. Synchronizing sessions…")
+            self._enter(State.SYNCHRONIZING, "Claude Desktop is closed. Switching account and sessions…")
             return self._tick_sync()
         if st.running is None:
             return self._fail(f"Cannot tell whether Claude Desktop is running ({st.detail}).",
-                              "Close Claude Desktop yourself, then start the switch again. You stay signed in.")
+                              "Close Claude Desktop yourself, then start the switch again. Nothing was changed.")
         if st.pid is not None and (not op.quit_requested or st.pid != op.desktop_pid):   # pid None: only helpers left
             op.desktop_pid = st.pid
             try:
@@ -307,7 +275,7 @@ class SwitchEngine:
                 return  # gone already; next tick sees it closed
             except (OSError, NotImplementedError) as e:
                 return self._fail(f"Could not ask Claude Desktop to quit: {e}",
-                                  "Close Claude Desktop yourself, then start the switch again. You stay signed in.")
+                                  "Close Claude Desktop yourself, then start the switch again. Nothing was changed.")
         if op.needs is None and self._elapsed() > self.settings.get("graceful_timeout_s"):
             op.needs = "confirm_force"
             op.message = (f"Claude Desktop hasn't closed after {self.settings.get('graceful_timeout_s')} s. "
@@ -318,23 +286,28 @@ class SwitchEngine:
         op = self.op
         st = self.platform.desktop_status()
         if st.running is not False:
-            return self._fail("Claude Desktop is open again, so sessions can't be synchronized safely.",
-                              f"You are signed in as {op.label}. Sessions were not synchronized: close "
-                              "Claude Desktop and start the switch again to sync them.")
+            return self._fail("Claude Desktop is open again, so the account can't be switched safely.",
+                              "Nothing was changed. Close Claude Desktop and start the switch again.")
+        if (self._terminal_on() and self._elapsed() < TERMINAL_WAIT_S
+                and self.platform.terminal_sessions() > op.terminal_open):
+            return
         if not self.settings.get("sync_sessions"):
             op.sync = SyncResult("skipped", reason="turned off in settings")
+        elif (into := self._target_identity()) is None:
+            op.sync = SyncResult("skipped", reason=f"the organization of {op.label} is known only after signing in")
         else:
             # shortcut: runs in the UI thread; sync takes about a second. Move to a worker if it grows.
             data = self.platform.claude_data_dir()
-            preview = self.sessions.sync(data, dry_run=True, op_id=op.id)
+            preview = self.sessions.sync(data, dry_run=True, op_id=op.id, into=into)
             if preview.status in ("skipped", "failed"):
                 op.sync = preview
-            elif preview.would_copy == 0:
+            elif preview.would_copy + preview.would_change == 0:
                 op.sync = SyncResult("done", copied=0)
             else:
-                op.message = f"Synchronizing {preview.would_copy} sessions…"
+                op.message = f"Synchronizing {preview.would_copy + preview.would_change} sessions…"
                 self._changed()
-                op.sync = self.sessions.sync(data, dry_run=False, op_id=op.id, note=f"Before syncing into {op.label}")
+                op.sync = self.sessions.sync(data, dry_run=False, op_id=op.id, note=f"Before syncing into {op.label}",
+                                             into=into)
         if (op.sync.status == "failed" and op.sync.error_code == "desktop_running"
                 and self._elapsed() < SYNC_EXIT_WAIT_S):
             op.sync = None
@@ -344,81 +317,113 @@ class SwitchEngine:
         if op.sync.status == "failed":
             backup = f" Backup: {op.sync.backup}." if op.sync.backup else ""
             return self._fail(f"Session sync failed: {op.sync.reason}",
-                              f"You are signed in as {op.label}. Session history in ~/.claude is untouched.{backup} "
+                              f"{self._where()} Session history in ~/.claude is untouched.{backup} "
                               "Open Claude Desktop yourself. The log (tray > Open log folder) has the details.")
         if op.sync.status == "skipped":
             op.warnings.append(f"Session sync skipped: {op.sync.reason}")
         elif op.sync.status == "done":
             self._notify("sync_completed", op.sync.summary(), op.sync.backup and f"Backup: {op.sync.backup}" or "")
-        self._enter(State.RESTARTING_DESKTOP, op.sync.summary() + ". Restarting Claude Desktop…")
+        try:
+            self.logins.activate(op.account.account_uuid)
+        except (OSError, NotImplementedError) as e:
+            return self._fail(f"Could not switch the account folder: {e}",
+                              f"{self._where()} Open Claude Desktop yourself.")
+        op.switched = True
+        self._switch_terminal()
+        self._enter(State.RESTARTING_DESKTOP, op.sync.summary() + f".{op.terminal_note} Restarting Claude Desktop…")
         self._start_desktop()
 
     def _start_desktop(self):
-        op = self.op
         if not self.settings.get("open_desktop_after_switch"):
-            op.warnings.append("Claude Desktop was not reopened (turned off in settings).")
-            return self._enter(State.FINAL_VERIFICATION, "Verifying the signed-in account…")
-        op.identity_mtime_before = self.platform.identity_mtime()
+            return self._inconclusive("Claude Desktop was not reopened (turned off in settings).")
         try:
             self.platform.launch_desktop(self._desktop_command())
-            op.launched = True
         except (OSError, NotImplementedError) as e:
             self._fail(f"Could not start Claude Desktop: {e}",
-                       f"You are signed in as {op.label}. Start Claude Desktop yourself.")
+                       f"{self._where()} Start Claude Desktop yourself.")
 
     def _tick_restarting(self):
-        op = self.op
         if self.platform.desktop_status().running:
-            return self._enter(State.FINAL_VERIFICATION, "Claude Desktop is running. Verifying the account…")
+            return self._enter(State.WAITING_FOR_SIGN_IN, "Claude Desktop is running. Checking the sign-in…")
         if self._elapsed() > self.settings.get("launch_timeout_s"):
             self._fail(f"Claude Desktop did not start within {self.settings.get('launch_timeout_s')} s.",
-                       f"You are signed in as {op.label}. Start Claude Desktop yourself.")
+                       f"{self._where()} Start Claude Desktop yourself.")
 
     def _tick_final(self):
-        """Process check and account-file check are evidence, not proof. Sign-in needs the user's confirmation."""
         op = self.op
-        if op.needs == "confirm_final":
-            if self._elapsed() > self.settings.get("final_confirm_timeout_s"):
-                self._inconclusive("No answer about what Claude Desktop shows.")
-            return
-        if self._elapsed() < FINAL_SETTLE_S:
-            return
         ident = self.platform.active_identity()
-        if ident is None and self._elapsed() < FINAL_WAIT_S:
-            return
         v = verify(op.account, ident)
         if not v.ok:
-            return self._fail(f"Final check failed: {v.reason}.",
-                              f"Sign in as {op.label} again in Claude Desktop. Synced sessions stay in place.")
-        reopen = self.settings.get("open_desktop_after_switch")
-        running = self.platform.desktop_status().running
-        if reopen and running is not True:
+            return self._fail(f"Final check failed: {v.reason}.", self._where())
+        if self.platform.desktop_status().running is not True:
             return self._fail("Claude Desktop stopped running after the restart.",
-                              f"Open Claude Desktop yourself and check it shows {op.label}.")
-        rewritten = (self.platform.identity_mtime() or 0) != (op.identity_mtime_before or 0)
+                              f"{self._where()} Open Claude Desktop yourself.")
         op.checks = [
-            {"name": "Process", "value": "Claude Desktop is running" if running else "not reopened (setting)",
-             "ok": True if running else None},
-            {"name": "Account file", "value": f"{op.label} ({'rewritten' if rewritten else 'unchanged'} since the restart)",
-             "ok": True},
-            {"name": "Sign-in", "value": "not confirmed: the file can keep the old value on a login screen",
-             "ok": None},
+            {"name": "Process", "value": "Claude Desktop is running", "ok": True},
+            {"name": "Account", "value": op.label, "ok": True},
+            {"name": "Sign-in", "value": "signed in, reported by Claude Desktop" if ident.signed_in
+             else "not reported by this version of Claude Desktop", "ok": ident.signed_in},
         ]
-        for c in op.checks:
-            log.info("switch %s: final evidence: %s: %s", op.id[:8], c["name"], c["value"])
         self.journal.append(op.id, State.FINAL_VERIFICATION.value, target=op.label, evidence=op.checks)
-        op.needs = "confirm_final"
-        op.entered = self.clock()
-        op.message = (f"Look at Claude Desktop. Is it signed in as {op.label}, and not showing a login screen? "
-                      "The app can't see this itself.")
-        self._changed()
+        a = self.registry.mark_seen(ident.account_uuid, ident.org_uuid)
+        if a is not None:
+            a.last_used_at = now_iso()
+            self.registry.save()
+        if not ident.signed_in:
+            return self._inconclusive("Claude Desktop doesn't say whether it is signed in.")
+        self._enter(State.COMPLETED, f"Signed in as {op.label}. {op.sync.summary()}.{op.terminal_note}")
+        self._notify("switch_completed", f"Switched to {op.label}", op.sync.summary())
 
     def _inconclusive(self, why: str):
         op = self.op
-        op.recovery = (f"Look at Claude Desktop. If it shows a login screen, sign in as {op.label}. "
-                       "Synced sessions stay in place; nothing was rolled back.")
-        self._enter(State.INCONCLUSIVE, f"{why} Every step ran, but sign-in as {op.label} is not confirmed.")
+        op.recovery = f"Look at Claude Desktop. If it shows a login screen, sign in as {op.label}."
+        self._enter(State.INCONCLUSIVE, f"{why} The account was switched, but sign-in as {op.label} is not confirmed.")
         self._notify("switch_completed", f"Switch to {op.label} not confirmed", "Check Claude Desktop yourself.", "warning")
+
+    # ---------------------------------------------------------------- Claude Code outside Desktop
+    def _terminal_on(self) -> bool:
+        return self.terminal is not None and self.settings.get("switch_terminal")
+
+    def _terminal_preview(self) -> str:
+        """What the user must know before the terminal login is switched too; "" if nothing."""
+        op, uuid = self.op, self.op.account.account_uuid
+        if not self._terminal_on() or (here := self.terminal.account()) == uuid:
+            return ""
+        op.terminal_open = self.platform.terminal_sessions()
+        if not (here or self.terminal.saved(uuid)):
+            return ""
+        if op.terminal_open:
+            n = op.terminal_open
+            return (f" {n} Claude session{'s are' if n != 1 else ' is'} open in a terminal or VS Code: close "
+                    f"{'them' if n != 1 else 'it'} before you press Continue, or that login is not switched.")
+        if not self.terminal.saved(uuid):
+            return (f" The terminal and VS Code have no saved login for {op.label}: run claude there and sign in once. "
+                    f"The login of {self._name(here)} is kept.")
+        return ""
+
+    def _switch_terminal(self):
+        """Never fails the switch: Desktop's account is already in place."""
+        op = self.op
+        if not self._terminal_on():
+            return
+        here = self.terminal.account()
+        stays = f"The terminal and VS Code stay on {self._name(here)}" if here else "The terminal login was not switched"
+        try:
+            if (here != op.account.account_uuid and (here or self.terminal.saved(op.account.account_uuid))
+                    and self.platform.terminal_sessions()):
+                op.warnings.append(f"{stays}: a Claude session is open there. Close it before the next switch.")
+                return
+            result = self.terminal.activate(op.account.account_uuid)
+        except OSError as e:
+            log.warning("switch %s: terminal login: %s", op.id[:8], e)
+            op.warnings.append(f"{stays}: {e}.")
+            return
+        log.info("switch %s: terminal login: %s", op.id[:8], result)
+        if result == "switched":
+            op.terminal_note = " Terminal and VS Code switched too."
+        elif result == "signed_out":
+            op.warnings.append(f"Terminal and VS Code: run claude in a terminal and sign in as {op.label} once. "
+                               "After that this login switches too.")
 
     # ---------------------------------------------------------------- helpers
     def _elapsed(self) -> float:
@@ -428,12 +433,24 @@ class SwitchEngine:
         cmd = self.settings.get("desktop_command").strip()
         return cmd.split() if cmd else None  # shortcut: no quoting support; use a path without spaces
 
-    def _current_label(self) -> str:
-        ident = self.platform.active_identity()
-        if ident is None:
-            return "no account"
-        a = self.registry.by_uuid(ident.account_uuid)
-        return a.nickname if a else f"account {ident.account_uuid[:8]}"
+    def _name(self, account_uuid: str) -> str:
+        a = self.registry.by_uuid(account_uuid)
+        return a.nickname if a else f"account {account_uuid[:8]}"
+
+    def _where(self) -> str:
+        """Which account Claude Desktop is on now, for recovery texts."""
+        op = self.op
+        if not op.switched:
+            return f"Claude Desktop is still on {self._name(op.from_uuid) if op.from_uuid else 'the same login'}."
+        back = f" To go back, switch to {self._name(op.from_uuid)}: its login is kept." if op.from_uuid else ""
+        return f"Claude Desktop is now set to {op.label}.{back}"
+
+    def _target_identity(self) -> Identity | None:
+        """The account and organization whose session list to fill: what its own folder says, else the registry."""
+        a = self.op.account
+        saved = self.logins.identity(a.account_uuid)
+        org = (saved and saved.org_uuid) or a.org_uuid
+        return Identity(a.account_uuid, org) if org else None
 
     def _enter(self, state: State, message: str):
         op = self.op
@@ -475,13 +492,21 @@ class SwitchEngine:
                 stage = State(r["state"])
             except ValueError:
                 stage = State.PREPARING
-            recovery = "Nothing is rolled back automatically. Check which account Claude Desktop shows."
+            recovery = "Check which account Claude Desktop shows. Every saved login is kept."
             if stage in DESKTOP_MAYBE_CLOSED:
-                recovery += (" Claude Desktop may still be closed: open it. If sync had started, a backup is in "
-                             "the Claude folder (claude-code-sessions-backup-*).")
+                recovery += (" Claude Desktop may still be closed: open it. If sync had started, a backup is on "
+                             "the Backups page.")
             self.journal.append(r["op"], State.FAILED.value, target=r.get("target"), target_uuid=r.get("target_uuid"),
                                 message="Interrupted: the app stopped during the switch.", failed_stage=stage.value,
                                 recovery=recovery)
             log.warning("switch %s was interrupted at %s", r["op"][:8], stage.value)
             found.append({"target": r.get("target"), "stage": stage, "recovery": recovery})
+        if found and self.platform.desktop_status().running is False:
+            try:
+                self.logins.heal()
+                active = self.platform.active_identity()
+                if self._terminal_on() and active and not self.terminal.account() and not self.platform.terminal_sessions():
+                    self.terminal.activate(active.account_uuid)
+            except OSError:
+                log.exception("could not bring shared items back")
         return found

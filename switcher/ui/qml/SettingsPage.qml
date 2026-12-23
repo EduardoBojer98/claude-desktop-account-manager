@@ -24,8 +24,8 @@ S.Page {
         if (e) ApplicationWindow.window.toast(e, "error")
     }
 
-    // section tabs
-    Row {
+    // section tabs; they wrap in a narrow window
+    Flow {
         Layout.fillWidth: true
         spacing: 2
         Repeater {
@@ -38,6 +38,9 @@ S.Page {
                 color: on ? S.Theme.selected : tma.containsMouse ? S.Theme.hover : "transparent"
                 activeFocusOnTab: true
                 Keys.onReturnPressed: page.section = modelData.key
+                Keys.onSpacePressed: page.section = modelData.key
+                Accessible.focusable: true
+                Accessible.onPressAction: page.section = modelData.key
                 Accessible.role: Accessible.PageTab
                 Accessible.name: modelData.label
                 Accessible.selected: on
@@ -83,17 +86,9 @@ S.Page {
         visible: page.section === "startup"
         Layout.fillWidth: true
         spacing: 0
-        S.InlineMessage {
-            Layout.bottomMargin: 8
-            kind: page.ov.startup && page.ov.startup.enabled ? "success" : "info"
-            title: page.ov.startup && page.ov.startup.supported
-                   ? (page.ov.startup.enabled ? "Starts at login" : "Does not start at login")
-                   : "Start at login is not available here yet"
-            text: page.ov.startup ? page.ov.startup.method : ""
-        }
         S.SettingRow {
             title: "Start at login"
-            description: "Start Account Manager when you log in to your desktop."
+            description: "Start Account Manager when you log in to your desktop." + (page.ov.startup ? " " + page.ov.startup.method + "." : "")
             enabled: !!(page.ov.startup && page.ov.startup.supported)
             S.Toggle { value: !!(page.ov.startup && page.ov.startup.enabled)
                        onToggledTo: (on) => { const e = backend.setStartup(on); if (e) ApplicationWindow.window.toast(e, "error") } }
@@ -183,18 +178,23 @@ S.Page {
         }
         S.SettingRow {
             title: "Confirm before switching"
-            description: "Show what will happen and wait for Continue before anything changes."
+            description: "Ask first when Claude Code sessions would stop or you will have to sign in. Off: every switch starts at once."
             S.Toggle { value: page.s.confirm_before_switch; onToggledTo: (on) => page.set("confirm_before_switch", on) }
         }
         S.SettingRow {
             title: "Warn about active Claude Desktop sessions"
-            description: "Remind you that every Code-tab session stops when Claude Desktop closes."
+            description: "Count the Claude Code sessions open in Claude Desktop as a reason to ask: they stop when it closes."
             S.Toggle { value: page.s.warn_active_work; onToggledTo: (on) => page.set("warn_active_work", on) }
         }
         S.SettingRow {
             title: "Sync sessions after switching"
-            description: "Show the other account's Code-tab sessions in the sidebar of the account you switch to. The sidebar folder is backed up first; transcripts are never changed."
+            description: "Show the other account's Code-tab sessions in the sidebar of the account you switch to, and apply what you archived or deleted. The sidebar folder is backed up first; transcripts are never changed."
             S.Toggle { value: page.s.sync_sessions; onToggledTo: (on) => page.set("sync_sessions", on) }
+        }
+        S.SettingRow {
+            title: "Switch the terminal and VS Code too"
+            description: "Claude Code outside Desktop follows the switch. You sign in there once per account. Skipped while a Claude session is open there. Its login file is moved, never opened."
+            S.Toggle { value: page.s.switch_terminal; onToggledTo: (on) => page.set("switch_terminal", on) }
         }
         S.SettingRow {
             title: "Reopen Claude Desktop after switching"
@@ -214,7 +214,7 @@ S.Page {
         }
         S.SettingRow {
             title: "Sign-in timeout"
-            description: "How long to wait for you to sign in to the other account."
+            description: "How long to wait when an account has no saved login and you sign in to it."
             enabled: !backend.busy
             S.NumberField { value: page.s.sign_in_timeout_s; from: page.lim.sign_in_timeout_s[0]; to: page.lim.sign_in_timeout_s[1]
                             step: 60; unit: "s"; onCommitted: (v) => page.set("sign_in_timeout_s", v) }
@@ -227,19 +227,11 @@ S.Page {
                             step: 10; unit: "s"; onCommitted: (v) => page.set("launch_timeout_s", v) }
         }
         S.SettingRow {
-            title: "Final confirmation timeout"
-            description: "Without your answer in this time, the switch ends as \"not confirmed\"."
-            enabled: !backend.busy
-            S.NumberField { value: page.s.final_confirm_timeout_s; from: page.lim.final_confirm_timeout_s[0]
-                            to: page.lim.final_confirm_timeout_s[1]; step: 60; unit: "s"
-                            onCommitted: (v) => page.set("final_confirm_timeout_s", v) }
-        }
-        S.SettingRow {
             title: "Claude Desktop command"
             description: "Empty: claude-desktop. Arguments are split on spaces; the path itself can't contain spaces."
             last: true
             enabled: !backend.busy
-            S.Field { width: 260; mono: true; text: page.s.desktop_command; placeholderText: "claude-desktop"
+            S.Field { width: 260; mono: true; Accessible.name: "Claude Desktop command"; text: page.s.desktop_command; placeholderText: "claude-desktop"
                       onEditingFinished: if (text !== page.s.desktop_command) page.set("desktop_command", text) }
         }
     }
@@ -264,8 +256,8 @@ S.Page {
                 { key: "switch_completed", title: "Switch completed", text: "Also when it ends as not confirmed." },
                 { key: "switch_failed", title: "Switch failed", text: "With the stage it stopped at." },
                 { key: "account_changed", title: "Active account changed", text: "When Claude Desktop reports another account." },
-                { key: "usage_warning", title: "Usage warning", text: "When usage monitoring is available." },
-                { key: "usage_reset", title: "Usage reset", text: "When usage monitoring is available." }
+                { key: "usage_warning", title: "Usage warning", text: "Not available yet." },
+                { key: "usage_reset", title: "Usage reset", text: "Not available yet." }
             ]
             delegate: S.SettingRow {
                 required property var modelData
@@ -273,8 +265,9 @@ S.Page {
                 title: modelData.title
                 description: modelData.text
                 last: index === 7
-                enabled: page.s.notifications_enabled
-                S.Toggle { value: page.s["notify_" + modelData.key]; onToggledTo: (on) => page.set("notify_" + modelData.key, on) }
+                readonly property bool available: !modelData.key.startsWith("usage_")
+                enabled: page.s.notifications_enabled && available
+                S.Toggle { value: available && page.s["notify_" + modelData.key]; onToggledTo: (on) => page.set("notify_" + modelData.key, on) }
             }
         }
     }
@@ -286,24 +279,23 @@ S.Page {
         spacing: 0
         GridLayout {
             Layout.fillWidth: true
-            Layout.topMargin: 16
             columns: 2
-            columnSpacing: 24; rowSpacing: 16
-            S.KeyValue { Layout.fillWidth: true; label: "LAST SUCCESSFUL SYNC"
+            columnSpacing: 24; rowSpacing: 12
+            S.KeyValue { Layout.fillWidth: true; label: "Last successful sync"
                          value: page.ov.lastSync ? page.ov.lastSync.when + ", " + page.ov.lastSync.summary : ""; placeholder: "None yet" }
-            S.KeyValue { Layout.fillWidth: true; label: "CLAUDE DESKTOP"; mono: true; copyable: true
+            S.KeyValue { Layout.fillWidth: true; label: "Claude Desktop program"; mono: true; copyable: true
                          value: page.ov.paths ? page.ov.paths.desktop : "" }
-            S.KeyValue { Layout.fillWidth: true; label: "CLAUDE DESKTOP DATA"; mono: true; copyable: true
+            S.KeyValue { Layout.fillWidth: true; label: "Claude Desktop data"; mono: true; copyable: true
                          value: page.ov.paths ? page.ov.paths.claudeData : ""; placeholder: "Not found" }
             RowLayout {
                 Layout.fillWidth: true
-                S.KeyValue { Layout.fillWidth: true; label: "CONFIGURATION"; mono: true; value: page.ov.paths ? page.ov.paths.config : "" }
+                S.KeyValue { Layout.fillWidth: true; label: "Configuration"; mono: true; value: page.ov.paths ? page.ov.paths.config : "" }
                 S.Btn { glyph: "folder"; kind: "ghost"; compact: true; Accessible.name: "Open the configuration folder"
                         onClicked: backend.openFolder("config") }
             }
             RowLayout {
                 Layout.fillWidth: true
-                S.KeyValue { Layout.fillWidth: true; label: "LOGS"; mono: true; value: page.ov.paths ? page.ov.paths.logs : "" }
+                S.KeyValue { Layout.fillWidth: true; label: "Logs"; mono: true; value: page.ov.paths ? page.ov.paths.logs : "" }
                 S.Btn { glyph: "folder"; kind: "ghost"; compact: true; Accessible.name: "Open the log folder"
                         onClicked: backend.openFolder("logs") }
             }
@@ -489,8 +481,8 @@ S.Page {
         Text {
             Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.25
             color: S.Theme.textSecondary; font.pixelSize: S.Theme.fontBody
-            text: "Keeps profiles for your Claude Desktop accounts and walks you through switching between them: you "
-                + "sign in, it checks the account, restarts Claude Desktop and brings your sessions along, with a verified "
+            text: "Keeps profiles for your Claude Desktop accounts and switches between them: each "
+                + "account keeps its own login, so you sign in once. Your sessions come along, with a verified "
                 + "backup before anything in Desktop's session list changes."
         }
         Text {
@@ -502,13 +494,13 @@ S.Page {
         GridLayout {
             Layout.fillWidth: true
             columns: 2; columnSpacing: 24; rowSpacing: 14
-            S.KeyValue { Layout.fillWidth: true; label: "SUPPORTED"; value: "Linux (tested on Arch with Hyprland). Windows and macOS: not yet" }
-            S.KeyValue { Layout.fillWidth: true; label: "RUNNING ON"; value: page.ov.about ? page.ov.about.platform : "" }
-            S.KeyValue { Layout.fillWidth: true; label: "BUILT WITH"
+            S.KeyValue { Layout.fillWidth: true; label: "Supported"; value: "Linux (tested on Arch with Hyprland). Windows and macOS: not yet" }
+            S.KeyValue { Layout.fillWidth: true; label: "Running on"; value: page.ov.about ? page.ov.about.platform : "" }
+            S.KeyValue { Layout.fillWidth: true; label: "Built with"
                          value: page.ov.about ? "Python " + page.ov.about.python + ", Qt for Python (PySide6) " + page.ov.about.qt : "" }
-            S.KeyValue { Layout.fillWidth: true; label: "LICENSE"; value: "No license chosen yet" }
-            S.KeyValue { Layout.fillWidth: true; label: "FONTS"; value: "Inter and Noto Sans Mono (SIL Open Font License 1.1)" }
-            S.KeyValue { Layout.fillWidth: true; label: "PROJECT"; value: "Not published yet" }
+            S.KeyValue { Layout.fillWidth: true; label: "License"; value: "MIT" }
+            S.KeyValue { Layout.fillWidth: true; label: "Fonts"; value: "Inter and Noto Sans Mono (SIL Open Font License 1.1)" }
+            S.KeyValue { Layout.fillWidth: true; label: "Project"; value: "github.com/EduardoBojer98/claude-desktop-account-manager" }
         }
         RowLayout {
             spacing: 8

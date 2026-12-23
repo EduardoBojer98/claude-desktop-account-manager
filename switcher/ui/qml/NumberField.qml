@@ -11,6 +11,7 @@ RowLayout {
     property int to: 100000
     property int step: 1
     property string unit: ""
+    property string label: ""
     signal committed(int v)
     spacing: 6
 
@@ -20,9 +21,10 @@ RowLayout {
         input.text = Qt.binding(() => String(n.value))
     }
     S.Btn { glyph: "minus"; compact: true; enabled: n.enabled && n.value > n.from; onClicked: n.commit(n.value - n.step)
-            Accessible.name: "Decrease" }
+            Accessible.name: "Decrease " + n.label }
     S.Field {
         id: input
+        Accessible.name: n.label + (n.unit.length ? ", " + n.unit : "")
         Layout.preferredWidth: 72
         horizontalAlignment: Text.AlignRight
         text: String(n.value)
@@ -30,6 +32,6 @@ RowLayout {
         onEditingFinished: n.commit(parseInt(text) || n.from)
     }
     S.Btn { glyph: "plus"; compact: true; enabled: n.enabled && n.value < n.to; onClicked: n.commit(n.value + n.step)
-            Accessible.name: "Increase" }
+            Accessible.name: "Increase " + n.label }
     Text { visible: n.unit.length > 0; text: n.unit; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall }
 }

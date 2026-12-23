@@ -21,6 +21,9 @@ Rectangle {
     Accessible.role: Accessible.PageTab
     Accessible.name: label
     Accessible.selected: current
+    Accessible.focusable: true
+    Accessible.onPressAction: n.activated()
+    S.ToolTipText { text: n.label; visible: n.compact && (ma.containsMouse || n.activeFocus) }   // icons only: say the name
 
     Rectangle {   // current-page marker
         width: 2; height: 16; radius: 1
@@ -35,7 +38,7 @@ Rectangle {
         border.width: n.activeFocus ? 1.5 : 0; border.color: S.Theme.accent
     }
     RowLayout {
-        anchors { fill: parent; leftMargin: n.compact ? 0 : 10; rightMargin: 10 }
+        anchors { fill: parent; leftMargin: n.compact ? 0 : 10; rightMargin: n.compact ? 0 : 10 }
         spacing: 10
         S.Icon {
             Layout.alignment: n.compact ? Qt.AlignHCenter : Qt.AlignVCenter

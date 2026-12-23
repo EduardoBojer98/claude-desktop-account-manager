@@ -20,21 +20,30 @@ Button {
     readonly property color ink: kind === "primary" || kind === "danger" ? S.Theme.accentText
                                : kind === "ghost" ? S.Theme.textSecondary : S.Theme.text
 
-    contentItem: Row {
-        spacing: 6
+    Keys.onReturnPressed: b.click()      // the Basic style only answers Space
+    Keys.onEnterPressed: b.click()
+
+    contentItem: Item {
+        implicitWidth: line.implicitWidth
+        implicitHeight: line.implicitHeight
         opacity: b.enabled ? 1 : 0.45
-        S.Icon {
-            visible: b.glyph.length > 0
-            anchors.verticalCenter: parent.verticalCenter
-            name: b.glyph
-            size: b.compact ? 14 : 15
-            color: b.ink
-        }
-        Text {
-            visible: b.text.length > 0
-            anchors.verticalCenter: parent.verticalCenter
-            text: b.text; font: b.font
-            color: b.ink
+        Row {
+            id: line
+            anchors.centerIn: parent
+            spacing: 6
+            S.Icon {
+                visible: b.glyph.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                name: b.glyph
+                size: b.compact ? 14 : 15
+                color: b.ink
+            }
+            Text {
+                visible: b.text.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                text: b.text; font: b.font
+                color: b.ink
+            }
         }
     }
     background: Rectangle {
@@ -44,11 +53,11 @@ Button {
                ? (b.down ? S.Theme.selected : b.hovered ? S.Theme.hover : "transparent")
                : (b.down ? Qt.darker(b.fill, 1.15) : b.hovered ? Qt.lighter(b.fill, 1.08) : b.fill)
         border.width: b.kind === "secondary" ? 1 : 0
-        border.color: b.visualFocus ? S.Theme.borderFocus : S.Theme.border
+        border.color: S.Theme.borderStrong
         opacity: b.enabled ? 1 : 0.45
         Behavior on color { ColorAnimation { duration: S.Theme.durFast } }
-        Rectangle {   // keyboard focus ring for filled and ghost buttons
-            visible: b.visualFocus && b.kind !== "secondary"
+        Rectangle {   // keyboard focus ring
+            visible: b.visualFocus
             anchors.fill: parent; anchors.margins: -2
             radius: S.Theme.radius + 2
             color: "transparent"; border.width: 1.5; border.color: S.Theme.accent

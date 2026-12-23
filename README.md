@@ -4,20 +4,32 @@
 
 <h1 align="center">Claude Desktop Account Manager</h1>
 
-<p align="center"><strong>Profiles, guided switching, session sync and verified backups for every Claude Desktop account you use.</strong></p>
+<p align="center"><strong>Profiles, one-click switching, session sync and verified backups for every Claude Desktop account you use.</strong></p>
 
 <p align="center">
   <a href="https://github.com/EduardoBojer98/claude-desktop-account-manager/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/EduardoBojer98/claude-desktop-account-manager?label=release"></a>
   <a href="https://github.com/EduardoBojer98/claude-desktop-account-manager/actions/workflows/build.yml"><img alt="Build" src="https://github.com/EduardoBojer98/claude-desktop-account-manager/actions/workflows/build.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-informational">
+  <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-blue">
+  <img alt="Built with PySide6 and QML" src="https://img.shields.io/badge/UI-PySide6%20%2B%20QML-41CD52">
+  <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen"></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#using-account-manager">Use</a> ·
+  <a href="#security-and-privacy">Security</a> ·
+  <a href="#limitations">Limitations</a> ·
+  <a href="#development">Develop</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 Claude Desktop Account Manager (Account Manager for short) is a desktop companion for people who use two or more Claude Desktop accounts. There is no fixed limit on
 how many. It keeps a profile for each account, shows which one Claude Desktop is on, walks you through switching, brings your Claude Code
 sessions along, and makes a verified backup before it changes anything.
 
-**Version 0.2.0** · **Linux** (tested on Arch Linux with Hyprland and Quickshell) · Windows and macOS are not
+**Version 0.3.0** · **Linux** (tested on Arch Linux with Hyprland and Quickshell) · Windows and macOS are not
 supported.
 
 > Claude Desktop Account Manager is an independent project. It is not affiliated with, endorsed by or supported by Anthropic.
@@ -26,30 +38,37 @@ supported.
 
 ## How switching works
 
-Claude Desktop has no supported way for another app to change the account it is signed in to, so Account Manager
-never signs you in or out. A switch goes like this:
+Claude Desktop keeps one sign-in per data folder. Account Manager gives each account its own folder, so you sign in
+to each account **once**. After that, a switch is one click:
 
-1. You start the switch in Account Manager.
-2. You sign out and sign in to the other account inside Claude Desktop yourself.
-3. Account Manager checks which account Claude Desktop now reports.
-4. Once Claude Desktop has closed, Account Manager backs up its session list and adds the other account's sessions to
-   the sidebar, then reopens Desktop.
-5. You confirm the account Desktop shows. Until you do, the switch is recorded as "not confirmed".
+1. You press Switch, click the account in the tray menu, or run `--switch NAME`.
+2. Account Manager closes Claude Desktop. It asks first if Claude Code sessions are open in it.
+3. It backs up the session list, adds the other account's sessions to the sidebar, and puts the target account's folder in
+   place (`~/.config/Claude` is always the account in use; the others wait in `~/.config/Claude-accounts`).
+4. It reopens Desktop and checks that Desktop reports the right account, signed in.
+
+If an account has no saved login yet, or it has expired, Desktop opens on its login page and you sign in there. Use Switch instead
+of signing out: signing out ends the login that is being kept.
 
 ## Features
 
 - **Account profiles** for as many accounts as you use: a name, colour, icon, description and email label for each. Reorder them and
   pick a default. A profile is linked to an account only when Claude Desktop reports that account.
 - **Account detection:** the account Claude Desktop last recorded, and every account seen on this computer.
-- **Guided switching** with a step-by-step progress window. You can cancel at any time, and Account Manager always asks
-  before it force-closes Desktop.
-- **Session synchronization:** sidebar entries missing from the current account are copied in. Existing
-  entries are never overwritten or deleted.
+- **One-click switching** with a saved login per account and a progress window. You can cancel at any time, and
+  Account Manager always asks before it force-closes Desktop.
+- **Terminal and VS Code too:** Claude Code outside Desktop follows the switch, with one sign-in per account. Settings,
+  skills and conversations stay shared. An open session there keeps its login until the next switch. You can turn this off.
+- **Session synchronization:** sidebar entries missing from the target account are copied in. Archiving,
+  unarchiving or deleting a session in one account applies to the others at the next switch. Conversations are never changed.
 - **Backup and recovery:** every backup is checked file by file (SHA-256), and one is made before each sync and
-  restore. Inspect, restore or delete backups from the Backups page. Nothing is deleted automatically.
+  restore. Inspect and restore backups from the Backups page, or tick several and delete them together. Automatic backups older than 30 days are
+  deleted, except the 5 newest.
+- **Plan usage** per account (5-hour and 7-day limits), as Claude Desktop last recorded it: on the Usage page, in the
+  Overview and in the tray menu.
 - **Switch history** with results and recovery steps.
 - **System tray** with account states, quick switching, and a light or dark icon.
-- **Dark, light and system themes**, and a short introduction on first start.
+- **Dark, light and system themes**, full keyboard use, and a short introduction on first start.
 - **Profile and settings export/import** as JSON, with a preview of the changes. Credentials are never
   included.
 - **Diagnostics export** you review before saving it. Secrets are removed and emails masked.
@@ -94,7 +113,8 @@ The previous version is kept next to it as `….previous`. Restart Account Manag
 2. Turn off Settings → Startup → Start at login if you turned it on.
 3. Delete the AppImage.
 
-Your profiles, settings and backups stay in `~/.config/claude-desktop-account-manager/` until you delete that folder.
+Your profiles, settings and backups stay in `~/.config/claude-desktop-account-manager/` until you delete that folder. Saved
+logins stay in `~/.config/Claude-accounts/` and `~/.claude-accounts/`: to end one, switch to it and sign out in Claude Desktop before you uninstall.
 
 ### From source
 
@@ -117,28 +137,33 @@ download 0.2.0 once by hand.
 
 - **Profiles:** Accounts → Add account. When Claude Desktop reports an account that has no profile, Account Manager
   offers to name it.
-- **Switching:** Overview → Switch next to an account, or the tray menu. Follow the progress window, and
-  confirm the result at the end.
+- **Switching:** Overview → Switch next to an account, or the tray menu. To never be asked first, turn off Settings →
+  Switching → Confirm before switching.
 - **Backups:** the Backups page lists every backup with its status. Restoring asks for confirmation, needs
   Claude Desktop to be fully closed, saves the current session list first, and keeps your previous folder.
+  To delete backups, tick them and press Delete….
   Details: [docs/BACKUPS.md](docs/BACKUPS.md).
 - **Export/import:** Settings → Advanced. An import shows every change before applying it and saves your
   current settings first. Format: [docs/EXPORT-FORMAT.md](docs/EXPORT-FORMAT.md).
 - **Command line:**
   - `--status` prints what Account Manager detects, as JSON.
+  - `--switch <name or email>` switches to that account.
   - `--page <name>` opens a page.
   - `--check-updates` asks GitHub for the latest release.
   - `--running` and `--quit` talk to the running app.
-- **Global shortcut:** Account Manager doesn't register one. Bind `claude-desktop-account-manager --page accounts` in your
-  desktop instead. In Hyprland:
-  `bind = SUPER SHIFT, A, exec, claude-desktop-account-manager --page accounts`
+- **Keyboard:** <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>5</kbd> open the pages, <kbd>Ctrl</kbd>+<kbd>,</kbd> opens Settings,
+  <kbd>Ctrl</kbd>+<kbd>R</kbd> refreshes. Tab, Enter and Space reach everything else; Delete removes the focused backup.
+- **Global shortcut:** Account Manager doesn't register one. Bind a command in your desktop instead. In Hyprland:
+  `bind = SUPER SHIFT, W, exec, claude-desktop-account-manager --switch "Work"`
 
 ## Security and privacy
 
-- Account Manager never reads or changes Claude's sign-in data (cookies, tokens, keyring). Claude Desktop stays in
-  charge of sign-in.
-- It never changes `~/.claude` or your conversations. Its only change to Claude Desktop's files is adding
-  missing entries to the session list, after a verified backup.
+- Account Manager never opens or copies Claude's sign-in data (cookies, tokens, keyring). It moves whole data folders;
+  each holds the login of its account, so treat `~/.config/Claude-accounts` like `~/.config/Claude`: private.
+- With **Switch the terminal and VS Code too** on, it moves Claude Code's login file (`~/.claude/.credentials.json`) to and from
+  `~/.claude-accounts/` without opening it, and changes the account details in `~/.claude.json`. Keep that folder private too.
+- It changes nothing else in `~/.claude`, and never your conversations. In Claude Desktop's files it adds missing entries to the
+  session list, after a verified backup, and moves folders during a switch.
 - Its own files live in `~/.config/claude-desktop-account-manager/` and are private to you (mode 0700/0600).
 - Its only network request is the update check: an anonymous request to GitHub's public release list. Nothing
   about you or your accounts is sent. You can turn it off.
@@ -151,9 +176,15 @@ responsibility.
 
 ## Limitations
 
-- **Sign-in is manual**, every time. Claude Desktop offers no supported way to automate it.
+- **The first sign-in is manual**, and again whenever Claude ends a login (they last about four weeks).
+- **One account at a time.** Switching restarts Claude Desktop, which stops the Claude Code sessions open in it.
+- **Disk space:** each extra account keeps its own browser cache, up to about 1 GB. Large downloads are shared.
 - **Account detection** reads Claude Desktop files that are not documented. A Desktop update can change them.
-- **Usage monitoring** is not implemented. The Usage page says "Unavailable" instead of guessing.
+- **Claude Code outside Desktop:** only the default login is switched. A session with its own `CLAUDE_CONFIG_DIR`, an API key or
+  `CLAUDE_CODE_OAUTH_TOKEN` is not affected. Logins of MCP servers are in the same file, so they belong to each account.
+  claude.ai in a browser is not switched.
+- **Usage** is the last value Claude Desktop recorded for each account. It has no reset times, and the accounts not in use
+  don't update until you switch to them. No usage warnings yet.
 - **Linux only**, and tested on Arch Linux. The AppImage is built on Ubuntu 22.04 to run on more distributions,
   but other distributions haven't been tested yet.
 - **Windows and macOS** are not supported.
@@ -187,7 +218,17 @@ Code layout:
 - `switcher/platform`: Linux integration.
 - `switcher/ui`: Qt and QML.
 
-More: [docs/UI-ARCHITECTURE.md](docs/UI-ARCHITECTURE.md) and [docs/SWITCHING.md](docs/SWITCHING.md).
+Where to read more:
+
+| Document | What it covers |
+|---|---|
+| [docs/SWITCHING.md](docs/SWITCHING.md) | what a switch does, step by step, and how failures are handled |
+| [docs/BACKUPS.md](docs/BACKUPS.md) | backups, restore, deletion and recovery by hand |
+| [docs/SECURITY.md](docs/SECURITY.md) | what the app reads, writes and never touches |
+| [docs/UI-ARCHITECTURE.md](docs/UI-ARCHITECTURE.md) | layers, pages and UI rules |
+| [docs/EXPORT-FORMAT.md](docs/EXPORT-FORMAT.md) | the JSON export |
+| [docs/PACKAGING.md](docs/PACKAGING.md) | building and releasing the AppImage |
+| [docs/STATUS.md](docs/STATUS.md) | what has been tested, and where |
 
 ## Contributing and support
 

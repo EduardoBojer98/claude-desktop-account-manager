@@ -13,10 +13,10 @@ ApplicationWindow {
     readonly property var pages: [
         { key: "overview", label: "Overview", glyph: "overview", sub: "Your accounts and Claude Desktop at a glance" },
         { key: "accounts", label: "Accounts", glyph: "accounts", sub: "Names, colours and order. Identity always comes from Claude Desktop." },
-        { key: "usage", label: "Usage", glyph: "usage", sub: "Plan limits per account, when they can be read" },
+        { key: "usage", label: "Usage", glyph: "usage", sub: "Plan limits per account, as Claude Desktop last recorded them" },
         { key: "history", label: "History", glyph: "history", sub: "Every switch, with its result and recovery steps" },
-        { key: "backups", label: "Backups", glyph: "backup", sub: "Verified copies of Claude Desktop's session list, and restore" },
-        { key: "settings", label: "Settings", glyph: "settings", sub: "Startup, tray, switching, notifications and Claude Desktop" }
+        { key: "backups", label: "Backups", glyph: "backup", sub: "Verified copies of Claude Desktop's session list: inspect, restore, delete" },
+        { key: "settings", label: "Settings", glyph: "settings", sub: "Startup, tray, switching, notifications and updates" }
     ]
     readonly property var current: pages.find(p => p.key === page) || pages[0]
 
@@ -166,6 +166,7 @@ ApplicationWindow {
             // header
             RowLayout {
                 Layout.fillWidth: true
+                Layout.maximumWidth: 900        // Page.maxWidth: the buttons end where the content ends
                 Layout.leftMargin: 32; Layout.rightMargin: 24; Layout.topMargin: 22; Layout.bottomMargin: 14
                 spacing: 12
                 ColumnLayout {
@@ -189,6 +190,7 @@ ApplicationWindow {
             // global banners
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.maximumWidth: 900
                 Layout.leftMargin: 32; Layout.rightMargin: 24
                 Layout.bottomMargin: visible ? 12 : 0
                 visible: backend.busy || (win.ov.problems || []).length > 0 || (!!win.ov.interruptedRestore && win.page !== "backups")
@@ -262,6 +264,6 @@ ApplicationWindow {
                      color: toastBox.kind === "error" ? S.Theme.danger : toastBox.kind === "success" ? S.Theme.accent : S.Theme.info }
             Text { id: label; Layout.fillWidth: true; color: S.Theme.text; font.pixelSize: S.Theme.fontSmall; wrapMode: Text.Wrap }
         }
-        Timer { id: hideTimer; interval: 3600; onTriggered: toastBox.opacity = 0 }
+        Timer { id: hideTimer; interval: toastBox.kind === "error" ? 9000 : 3600; onTriggered: toastBox.opacity = 0 }
     }
 }

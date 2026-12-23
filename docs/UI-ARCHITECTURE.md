@@ -8,8 +8,8 @@ PySide6 (or a frozen build of both).
 ```
 core/        (no Qt)  registry (accounts + profiles), settings (schema, validation, migration),
                       history (switch history from journal.jsonl), engine, detection, verification
-services/    (no Qt)  backups (verified store, restore, recovery), session_sync (adds missing sidebar entries),
-                      profile_io (export/import), updater (GitHub Releases), notifications, diagnostics
+services/    (no Qt)  backups (verified store, restore, recovery), session_sync (sidebar entries: add, archive, delete),
+                      usage (last recorded plan usage), terminal (login of Claude Code outside Desktop), profile_io (export/import), updater (GitHub Releases), notifications, diagnostics
 platform/             paths, Desktop lifecycle, start at login (Linux: XDG autostart)
 ui/backend.py         Backend(QObject): read-only data for QML + slots that call core. No business logic.
 ui/controller.py      Controller: tray, main window, engine, file watching, lifecycle (close to tray, quit)
@@ -41,8 +41,8 @@ One record per account in `accounts.json` (registry v2, migrated from v1 on load
 
 ## Account states shown everywhere
 
-The app can read only which account UUID Claude Desktop last recorded. That is evidence, not proof of
-sign-in (Desktop may keep it on its login screen), so no label says "signed in" or "verified".
+The app reads which account UUID Claude Desktop recorded, and Desktop's own signed-in flag. An account on a login
+page is not shown as active.
 
 | State | Meaning |
 |---|---|
@@ -52,8 +52,9 @@ sign-in (Desktop may keep it on its login screen), so no label says "signed in" 
 | Pending verification | Profile with no UUID yet |
 | Unnamed | Desktop has a folder for this UUID, but it has no profile |
 
-Sign-in is shown separately: **Confirmed by you** (with the time) when a switch to that UUID ended with your
-"Yes, it shows …" answer, otherwise **Not confirmed**. Only confirmed accounts get a filled status dot.
+Sign-in is shown separately, from the flag Desktop records: **Signed in, reported by Claude Desktop** or **Not confirmed**
+for the account in use; **Saved: one-click switch** or **No saved login: you sign in once** for the others. Only
+signed-in and saved accounts get a filled status dot.
 
 ## Pages
 
@@ -61,14 +62,28 @@ Sign-in is shown separately: **Confirmed by you** (with the time) when a switch 
   accounts, last successful switch, and one compact row per account with Switch.
 - **Accounts:** list ordered by drag and drop; Add, Edit (dialog with live preview), Set default, Remove
   (with a warning), plus UUID, org UUID, sessions and last active.
-- **Usage:** one row per account. "Usage unavailable" with the reason. Nothing is simulated.
+- **Usage:** one row per account with the last 5-hour and 7-day percentages Desktop recorded and their time. A value older
+  than its period shows "Reset since"; without a value there is no bar. Nothing is estimated.
 - **History:** switches from `journal.jsonl`: from, to, time, duration, result, sync, failure, recovery. A
   detail panel opens for one switch.
 - **Backups:** every backup with its status (verified, checked, incomplete, corrupted), the recommended one, and
-  a detail dialog to restore or delete (both confirmed). A banner reports a restore that was cut off.
+  a detail dialog to restore or delete (both confirmed). Tick several to delete them together (`backend.deleteBackups`). A banner reports a restore that was cut off.
 - **Settings:** General, Startup, Tray, Switching, Notifications, Claude Desktop, Advanced (export/import,
-  diagnostics with preview), About (version, platform, licenses, "Show introduction").
+  diagnostics with preview), Updates, About (version, platform, licenses, "Show introduction").
 - **Introduction** (`Onboarding.qml`): three short steps on the first start, skippable; sets `onboarding_done`.
+
+## UI rules
+
+- Colours, sizes and timings come from `Theme.qml`. Text is at least 4.5:1 on every surface, hover and selection included;
+  use `accentStrong`, not `accent`, for coloured text.
+- State is never shown by colour alone: always a word, usually with an icon from `Icon.qml`.
+- Everything a mouse can do works with Tab, Enter and Space, with a visible focus ring. Give each control an `Accessible.name`;
+  inside a `SettingRow`, controls with a `label` property get the row's title.
+- `Page.qml` and `Modal.qml` scroll to the focused control (`FollowFocus.qml`). `Page.narrow` is true near the minimum window
+  size: hide the least useful column then. Dialogs scroll their body and keep their buttons visible.
+- Confirmations of something destructive put the focus on Cancel.
+- Offscreen renders use Qt's software renderer, which doesn't clip icons in scrolled areas. For a true picture, render with
+  OpenGL, for example under `xvfb-run` with `QT_QPA_PLATFORM=xcb`.
 
 ## Lifecycle
 

@@ -27,15 +27,14 @@ Rectangle {
                 spacing: 6
                 Text { text: r.row.id ? r.row.name : "Unnamed account"; color: r.row.id ? S.Theme.text : S.Theme.textSecondary
                        font.pixelSize: S.Theme.fontBody; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.maximumWidth: 260 }
-                S.Icon { visible: !!r.row.isDefault; name: "star"; size: 12; color: S.Theme.warning
-                         Accessible.name: "Default account" }
+                S.Tag { visible: !!r.row.isDefault; text: "Default" }
             }
             Text {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 color: S.Theme.muted
                 font.pixelSize: S.Theme.fontSmall
-                text: [r.row.email || "", r.row.id ? (r.row.description || "") : "UUID " + (r.row.shortUuid || "")].filter(x => x.length).join("  ·  ")
+                text: [r.row.usage || "", r.row.email || "", r.row.id ? (r.row.description || "") : "UUID " + (r.row.shortUuid || "")].filter(x => x.length).join("  ·  ")
             }
         }
         Text { visible: (r.row.sessions || 0) > 0; text: r.row.sessions + (r.row.sessions === 1 ? " session" : " sessions")
@@ -48,7 +47,7 @@ Rectangle {
             S.Btn {
                 anchors.right: parent.right
                 visible: r.showSwitch && !!r.row.id && !r.row.active && r.row.state !== "pending"
-                text: "Switch"; compact: true
+                text: "Switch"; glyph: "swap"
                 enabled: !backend.busy
                 onClicked: { const e = backend.switchTo(r.row.key); if (e) ApplicationWindow.window.toast(e, "error") }
                 Accessible.name: "Switch to " + r.row.name
@@ -56,7 +55,7 @@ Rectangle {
             S.Btn {
                 anchors.right: parent.right
                 visible: !r.row.id
-                text: "Name…"; compact: true
+                text: "Name…"
                 onClicked: ApplicationWindow.window.nameDetected(r.row)
             }
         }

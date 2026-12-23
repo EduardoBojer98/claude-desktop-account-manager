@@ -1,9 +1,9 @@
 # Backups and recovery
 
 Switching accounts never touches your conversations: transcripts and memory live in `~/.claude`, which the
-app never opens. The only Claude data the app changes is Claude Desktop's **sidebar list**
-(`~/.config/Claude/claude-code-sessions/<account>/<org>/local_*.json`), when it adds the other account's
-sessions after a switch. Every such change is preceded by a verified backup.
+app never opens. The only session data the app changes is Claude Desktop's **sidebar list**
+(`~/.config/Claude/claude-code-sessions/<account>/<org>/local_*.json`), when a switch adds, archives
+or removes entries. Every such change is preceded by a verified backup.
 
 ## Where backups are
 
@@ -19,11 +19,18 @@ The folder name says when and why: `20261215-154242-before-sync-3fa9c1`.
 
 ## When backups are made
 
-- **Before a session sync**, during a switch, if there is anything to add. No backup, no copy.
+- **Before a session sync**, during a switch, if there is anything to add, archive or remove. No backup, no change.
 - **Before a restore**: a safety copy of the sidebar as it is right now. If it fails, the restore doesn't start.
 
-Backups are never deleted automatically. There is no retention limit: you delete them yourself on the
-Backups page. A backup of the sidebar is small (a few hundred KB).
+After a sync that made a backup, automatic backups older than 30 days are deleted. Always kept: the 5 newest usable
+automatic ones, the backups you made yourself, those with no known date, and everything while a cut-off restore is
+unfinished. One is small (2.7 MB for about 75 sessions per account).
+
+## Deleting backups yourself
+
+On the Backups page, tick one or more backups and press **Delete…**, or open one and press Delete… there. The app asks first,
+because a deleted backup can't be brought back, and warns you when it is the recommended one or the last usable one. It refuses
+while a switch is running or a cut-off restore is unfinished: that backup may still be needed.
 
 ## What "verified" means
 
@@ -56,6 +63,9 @@ Open **Backups**, select a backup, press **Restore…** and confirm. The app the
 What a restore changes: the sidebar goes back to exactly that moment. Sessions added to the sidebar since
 then disappear from the **list** only; their transcripts stay in `~/.claude` and `claude --resume <id>`
 still works. Sign-in and settings are not affected.
+
+A session that was deleted before the restore and is in the backup stays: later switches ignore deletions made before the
+last restore (its time is in `backups/last-restore`). A restore by hand, below, doesn't record that.
 
 ### If a restore is cut off
 

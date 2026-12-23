@@ -24,8 +24,8 @@ from switcher.services.backups import KINDS, STORE, BackupError
 
 log = logging.getLogger(__name__)
 
-# What the app can see: the UUID Claude Desktop last recorded. That is not proof of sign-in, so no label says
-# "signed in" or "verified"; sign-in is only "confirmed by you" at the end of a switch ("signIn" below).
+# What the app can see: the account and the signed-in flag Claude Desktop records. "confirmed" in a row means that
+# flag is on: for the account in use, or for the saved login a switch would use.
 STATE_LABELS = {"active": "Active in Desktop", "available": "Seen in Desktop", "unverified": "Not seen yet",
                 "pending": "Pending verification", "unregistered": "Unnamed"}
 PAGES = CHOICES["last_page"]
@@ -42,6 +42,10 @@ def fmt_time(iso: str | None) -> str:
     if t.date() == now.date():
         return f"Today, {t:%H:%M}"
     return f"{t:%-d %b}, {t:%H:%M}" if t.year == now.year else f"{t:%-d %b %Y}, {t:%H:%M}"
+
+
+def fmt_epoch(t: float) -> str:
+    return fmt_time(datetime.fromtimestamp(t).astimezone().isoformat())
 
 
 def fmt_duration(s) -> str:
@@ -86,17 +90,17 @@ class Backend(QObject):
         self._snap = snap
         svc, reg = self.svc, self.svc.registry
         hist = history.switches(svc.journal, reg)
-        confirmed = {}   # uuid -> when you last confirmed Desktop showed it (a COMPLETED switch)
-        for h in reversed(hist):
-            if h["state"] == "COMPLETED" and h["to_uuid"]:
-                confirmed[h["to_uuid"]] = h["ended"]
         running = snap.desktop.running
+        used = svc.usage()
         accounts, detected = [], []
         for v in snap.views:
             a = v.account
             state = v.state
             if a is not None and a.account_uuid is None:
                 state = "pending"
+            active_now = v.state == "active"
+            saved = bool(v.account_uuid) and not active_now and svc.logins.saved(v.account_uuid)
+            signed_in = active_now and bool(snap.active.signed_in)
             row = {
                 "key": v.key, "id": a.id if a else "", "name": v.label if a else "Unnamed account",
                 "description": a.description if a else "", "email": (a.email or "") if a else "",
@@ -109,11 +113,11 @@ class Backend(QObject):
                 "state": state,
                 "stateLabel": "Last active" if state == "active" and running is False else STATE_LABELS[state],
                 "active": v.state == "active",
-                "signIn": (f"Confirmed by you, {fmt_time(confirmed[v.account_uuid])}"
-                           if v.account_uuid in confirmed else "Not confirmed"),
-                "confirmed": v.account_uuid in confirmed,
+                "signIn": ("Signed in, reported by Claude Desktop" if signed_in else "Not confirmed" if active_now
+                           else "Saved: one-click switch" if saved else "No saved login: you sign in once"),
+                "confirmed": signed_in or saved, "savedLogin": saved,
                 "verified": bool(a and a.verified), "isDefault": bool(a and a.is_default),
-                "sessions": v.session_count,
+                "sessions": v.session_count, "usage": used[a.id].short() if a and a.id in used else "",
                 "lastActive": fmt_time(a.last_used_at or a.verified_at) if a else "",
                 "seenAt": fmt_time(a.verified_at) if a else "", "addedAt": fmt_time(a.added_at) if a else "",
             }
@@ -128,6 +132,7 @@ class Backend(QObject):
             "version": __version__, "platform": svc.platform.name,
             "desktop": "unknown" if desk.running is None else "running" if desk.running else "closed",
             "desktopDetail": desk.detail or "",
+            "terminal": self._terminal(),
             "active": active, "accounts": accounts, "detected": detected,
             # Desktop is signed in to an account with no profile while profiles wait for one: offer to link
             "linkOffer": ({"uuid": active["uuid"], "shortUuid": active["shortUuid"]}
@@ -140,9 +145,7 @@ class Backend(QObject):
                          if last_sync else None),
             "history": [self._history_row(h) for h in hist],
             "usage": [{"name": r["name"], "color": r["color"], "icon": r["icon"], "initials": r["initials"],
-                       "active": r["active"], "available": False,
-                       "reason": "Usage monitoring is not set up yet. Nothing is estimated or simulated."}
-                      for r in accounts],
+                       "active": r["active"], **self._usage_row(used.get(r["id"]))} for r in accounts],
             "busy": self.engine.busy,
             "switching": f"{op.label}: {LABELS[op.state]}" if self.engine.busy else "",
             "startup": self._startup(),
@@ -152,6 +155,24 @@ class Backend(QObject):
             "about": self._about(),
         }
         self.changed.emit()
+
+    def _terminal(self) -> str:
+        """The account of Claude Code outside Desktop; "" if it isn't signed in."""
+        uuid = self.svc.terminal.account()
+        a = self.svc.registry.by_uuid(uuid) if uuid else None
+        return a.nickname if a else f"account {uuid[:8]}" if uuid else ""
+
+    @staticmethod
+    def _usage_row(u) -> dict:
+        """percent -1: no value to show; the label says why."""
+        def limit(pct, reset):
+            return ({"percent": -1, "label": "Not recorded"} if pct is None else
+                    {"percent": -1, "label": f"Reset since (was {pct:.0f}%)"} if reset else
+                    {"percent": pct, "label": f"{pct:.0f}% used"})
+        if u is None:
+            return {"fiveHour": limit(None, False), "sevenDay": limit(None, False), "updated": "Never"}
+        return {"fiveHour": limit(u.five_hour, u.five_hour_reset), "sevenDay": limit(u.seven_day, u.seven_day_reset),
+                "updated": fmt_epoch(u.at)}
 
     def _backups(self, hist) -> list:
         bs, reg = self.svc.backups, self.svc.registry
@@ -176,7 +197,7 @@ class Backend(QObject):
             when = datetime.fromtimestamp(created).astimezone().isoformat() if created else ""
             rows.append({
                 "id": b.id, "when": fmt_time(when) or b.id, "kind": KINDS.get(b.kind, "Unknown"), "note": b.note,
-                "size": fmt_size(b.size_bytes), "files": b.file_count, "status": b.status,
+                "size": fmt_size(b.size_bytes), "bytes": b.size_bytes, "files": b.file_count, "status": b.status,
                 "statusLabel": BACKUP_STATUS.get(b.status, b.status), "problem": b.problem, "usable": b.usable,
                 "legacy": b.legacy, "recommended": rec is not None and b.id == rec.id, "path": str(b.path),
                 "accounts": [{"name": names.get(u, f"Account {u[:8]}"), "entries": n} for u, n in b.accounts.items()],
@@ -369,6 +390,10 @@ class Backend(QObject):
     # ------------------------------------------------------------ backups
     backups = Property("QVariant", lambda self: self._get("backups", []), notify=changed)
 
+    @Slot("double", result=str)
+    def sizeText(self, n: float) -> str:
+        return fmt_size(int(n))
+
     def _store(self) -> Path | None:
         data = self.svc.platform.claude_data_dir()
         return data / STORE if data else None
@@ -400,13 +425,27 @@ class Backend(QObject):
 
     @Slot(str, result=str)
     def deleteBackup(self, bid: str) -> str:
-        try:
-            self.svc.backups.delete(bid)
-        except (BackupError, OSError) as e:
-            return f"Not deleted: {e}"
-        log.info("backup %s deleted by the user", bid)
+        return self.deleteBackups([bid])
+
+    @Slot("QVariantList", result=str)
+    def deleteBackups(self, ids: list) -> str:
+        """The ones the user picked. A failure doesn't stop the others; the message says what is left."""
+        if self.engine.busy:
+            return "Not deleted: a switch is running. Wait until it ends."
+        if self.svc.backups.interrupted_restore():
+            return "Not deleted: a restore did not finish and may still need a backup. Finish the recovery first."
+        failed = []
+        for bid in ids:
+            try:
+                self.svc.backups.delete(bid)
+                log.info("backup %s deleted by the user", bid)
+            except (BackupError, OSError) as e:
+                failed.append(str(e))
         self.host.refresh(force=True)
-        return ""
+        if not failed:
+            return ""
+        done = len(ids) - len(failed)
+        return (f"Deleted {done} of {len(ids)}. " if done else "") + f"Not deleted: {failed[0]}"
 
     @Slot(result=str)
     def finishRecovery(self) -> str:

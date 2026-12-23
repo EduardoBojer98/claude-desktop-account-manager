@@ -28,13 +28,13 @@ S.Page {
         RowLayout {
             visible: page.list.length > 0
             Layout.fillWidth: true
-            Layout.leftMargin: 40; Layout.rightMargin: 10
+            Layout.leftMargin: 40; Layout.rightMargin: 10; Layout.topMargin: 8
             spacing: 12
-            component H: Text { color: S.Theme.muted; font.pixelSize: S.Theme.fontCaption; font.weight: Font.Medium }
-            H { text: "Account"; Layout.fillWidth: true; Layout.leftMargin: 44 }
+            component H: Text { color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall }
+            H { text: "Account"; Layout.fillWidth: true; Layout.leftMargin: 52 }
             H { text: "Status"; Layout.preferredWidth: 150 }
-            H { text: "Last active"; Layout.preferredWidth: 110 }
-            Item { Layout.preferredWidth: 104 }
+            H { text: "Last active"; Layout.preferredWidth: 110; visible: !page.narrow }
+            Item { Layout.preferredWidth: 124 }
         }
         Rectangle { visible: page.list.length > 0; Layout.fillWidth: true; height: 1; color: S.Theme.border }
 
@@ -120,14 +120,9 @@ S.Page {
                                     RowLayout {
                                         spacing: 6
                                         Text { text: card.row.name; color: S.Theme.text; font.pixelSize: S.Theme.fontBody + 1
-                                               font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.maximumWidth: 240 }
-                                        Rectangle {
-                                            visible: card.row.isDefault
-                                            implicitWidth: dl.implicitWidth + 12; implicitHeight: 18; radius: 9
-                                            color: S.Theme.tint(S.Theme.warning, 0.12)
-                                            Text { id: dl; anchors.centerIn: parent; text: "Default"; color: S.Theme.warning
-                                                   font.pixelSize: S.Theme.fontCaption; font.weight: Font.DemiBold }
-                                        }
+                                                       font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true
+                                               Layout.maximumWidth: implicitWidth + 1 }
+                                        S.Tag { visible: card.row.isDefault; text: "Default" }
                                     }
                                     Text { Layout.fillWidth: true; elide: Text.ElideRight; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall
                                            text: [card.row.email, card.row.description].filter(x => x && x.length).join("  ·  ")
@@ -135,9 +130,9 @@ S.Page {
                                 }
                                 S.StatusPill { status: card.row.state; label: card.row.stateLabel; confirmed: card.row.confirmed; Layout.preferredWidth: 150 }
                                 Text { text: card.row.lastActive || "Never"; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall
-                                       Layout.preferredWidth: 110; elide: Text.ElideRight }
+                                       Layout.preferredWidth: 110; elide: Text.ElideRight; visible: !page.narrow }
                                 Row {
-                                    Layout.preferredWidth: 104
+                                    Layout.preferredWidth: 124
                                     layoutDirection: Qt.RightToLeft
                                     spacing: 2
                                     S.Btn { kind: "ghost"; glyph: card.open ? "chevron-down" : "chevron-right"; compact: true
@@ -160,22 +155,22 @@ S.Page {
                             spacing: 14
                             GridLayout {
                                 Layout.fillWidth: true
-                                columns: 3
-                                columnSpacing: 24; rowSpacing: 12
-                                S.KeyValue { Layout.fillWidth: true; Layout.preferredWidth: 2; label: "ACCOUNT UUID"; mono: true; copyable: true
+                                columns: page.narrow ? 2 : 3
+                                columnSpacing: 24; rowSpacing: 8
+                                S.KeyValue { Layout.fillWidth: true; Layout.preferredWidth: 2; label: "Account UUID"; mono: true; copyable: true
                                              value: card.row.uuid; placeholder: "Not linked yet" }
-                                S.KeyValue { Layout.fillWidth: true; Layout.preferredWidth: 2; label: "ORGANIZATION UUID"; mono: true; copyable: true
+                                S.KeyValue { Layout.fillWidth: true; Layout.preferredWidth: 2; label: "Organization UUID"; mono: true; copyable: true
                                              value: card.row.orgUuid; placeholder: "Not reported yet" }
-                                S.KeyValue { Layout.fillWidth: true; Layout.preferredWidth: 1; label: "SESSIONS"; value: String(card.row.sessions) }
-                                S.KeyValue { Layout.fillWidth: true; label: "SEEN IN CLAUDE DESKTOP"
+                                S.KeyValue { Layout.fillWidth: true; Layout.preferredWidth: 1; label: "Sessions"; value: String(card.row.sessions) }
+                                S.KeyValue { Layout.fillWidth: true; label: "Seen in Claude Desktop"
                                              value: card.row.verified ? "Last seen " + card.row.seenAt : card.row.state === "pending"
                                                     ? "Not linked yet" : "Never"
                                              valueColor: card.row.verified ? S.Theme.text : S.Theme.warning }
-                                S.KeyValue { Layout.fillWidth: true; label: "SIGN-IN"; value: card.row.signIn
+                                S.KeyValue { Layout.fillWidth: true; label: "Sign-in"; value: card.row.signIn
                                              valueColor: card.row.confirmed ? S.Theme.text : S.Theme.muted }
-                                S.KeyValue { Layout.fillWidth: true; label: "EMAIL"
-                                             value: card.row.email ? card.row.email + (card.row.emailSource === "cli" ? "  (from Claude Code)" : "  (label)") : "" }
-                                S.KeyValue { Layout.fillWidth: true; label: "ADDED"; value: card.row.addedAt }
+                                S.KeyValue { Layout.fillWidth: true; label: card.row.emailSource === "cli" ? "Email, from Claude Code" : "Email label"
+                                             value: card.row.email }
+                                S.KeyValue { Layout.fillWidth: true; label: "Added"; value: card.row.addedAt }
                             }
                             RowLayout {
                                 spacing: 8
@@ -193,7 +188,8 @@ S.Page {
                                         "Remove " + card.row.name + "?",
                                         "Only this app's profile (name, colour, icon, description) is removed. Your Claude sign-in, "
                                         + "session history and Claude Desktop's sidebar are not touched"
-                                        + (card.row.uuid ? ", and the account shows up again as an unnamed account." : "."),
+                                        + (card.row.uuid ? ", and the account shows up again as an unnamed account." : ".")
+                                        + (card.row.savedLogin ? " Its saved login stays in the Claude-accounts folder next to Claude Desktop's own." : ""),
                                         "Remove profile", true,
                                         () => page.err(backend.removeAccount(card.row.id), "Removed " + card.row.name))
                                 }

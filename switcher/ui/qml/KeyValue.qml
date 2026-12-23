@@ -11,12 +11,13 @@ ColumnLayout {
     property bool mono: false
     property bool copyable: false
     property color valueColor: S.Theme.text
-    spacing: 3
-    Text { text: kv.label; color: S.Theme.muted; font.pixelSize: S.Theme.fontCaption; font.weight: Font.Medium
-           font.letterSpacing: 0.3 }
+    spacing: 0
+    Layout.alignment: Qt.AlignTop
+    Text { text: kv.label; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall }
     RowLayout {
         spacing: 4
         Layout.fillWidth: true
+        Layout.preferredHeight: 26      // the copy button's height, so rows line up with and without one
         Text {
             Layout.fillWidth: true
             text: kv.value.length ? kv.value : kv.placeholder
@@ -26,6 +27,7 @@ ColumnLayout {
             elide: Text.ElideMiddle
         }
         S.Btn { visible: kv.copyable && kv.value.length > 0; kind: "ghost"; glyph: "copy"; compact: true
+                Accessible.name: "Copy " + kv.label
                 ToolTipText { text: "Copy" }
                 onClicked: backend.copy(kv.value) }
     }

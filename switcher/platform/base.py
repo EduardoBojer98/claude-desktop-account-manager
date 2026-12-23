@@ -20,6 +20,21 @@ class Capability:
     note: str = ""
 
 
+def recorded_identity(folder: Path) -> Identity | None:
+    """The account Desktop recorded in a data folder. It keeps the UUID when the login ends and sets
+    windowSizeWasSignedIn to false within about 2 s of showing its login page (seen on 19.39161).
+
+    shortcut: relies on undocumented config.json keys; re-check after Desktop updates."""
+    try:
+        c = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+        acct, org, signed_in = (c.get(k) for k in ("lastKnownAccountUuid", "lastActiveOrgUuid", "windowSizeWasSignedIn"))
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not is_uuid(acct):
+        return None
+    return Identity(acct, org if is_uuid(org) else None, signed_in if isinstance(signed_in, bool) else None)
+
+
 class Platform:
     name = "unknown"
 
@@ -43,26 +58,10 @@ class Platform:
         raise NotImplementedError
 
     def active_identity(self) -> Identity | None:
-        """shortcut: relies on undocumented config.json keys; re-check after Desktop updates."""
+        """The account in use, or None when Desktop is signed out."""
         d = self.claude_data_dir()
-        if d is None:
-            return None
-        try:
-            c = json.loads((d / "config.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        acct, org = c.get("lastKnownAccountUuid"), c.get("lastActiveOrgUuid")
-        if not is_uuid(acct):
-            return None
-        return Identity(acct, org if is_uuid(org) else None)
-
-    def identity_mtime(self) -> int | None:
-        """When config.json was last written (ns). Evidence only: it shows Desktop rewrote the file."""
-        d = self.claude_data_dir()
-        try:
-            return (d / "config.json").stat().st_mtime_ns if d else None
-        except OSError:
-            return None
+        ident = recorded_identity(d) if d else None
+        return None if ident is None or ident.signed_in is False else ident
 
     def known_accounts(self) -> dict[str, int]:
         """Account UUIDs that have a sidebar folder (ever signed in here) -> number of sidebar sessions."""
@@ -91,6 +90,18 @@ class Platform:
     def runs_inside_desktop(self) -> bool:
         """True if this process descends from Claude Desktop (it would die when Desktop quits)."""
         return False
+
+    def code_sessions(self) -> int:
+        """Claude Code processes running inside Desktop: they stop when it closes."""
+        return 0
+
+    def terminal_sessions(self) -> int:
+        """Claude Code processes outside Desktop that use the default login: in a terminal, VS Code…"""
+        return 0
+
+    def exchange(self, a: Path, b: Path) -> None:
+        """Swap two folders in one step. Raises OSError, with nothing changed, if the file system can't."""
+        raise NotImplementedError
 
     # Desktop lifecycle. Each acts on Claude Desktop's main process only, never on Claude Code CLI processes.
     def request_quit(self, pid: int) -> None:

@@ -19,7 +19,10 @@ from switcher.core.registry import AccountRegistry
 from switcher.core.settings import CHOICES, Settings
 from switcher.platform import Platform, current
 from switcher.services.backups import BackupStore
+from switcher.services.logins import LoginStore
 from switcher.services.session_sync import SessionSync
+from switcher.services.terminal import TerminalLogins
+from switcher.services.usage import Usage, per_account
 
 log = logging.getLogger("switcher")
 REPO_LAUNCHER = Path(__file__).resolve().parents[2] / "bin" / "claude-desktop-account-manager"
@@ -37,7 +40,13 @@ class Services:
         self.backup_dir = self.config_dir / "backups"
         self.backups = BackupStore(self.backup_dir)
         self.sessions = SessionSync(self.backups, lambda: platform.desktop_status().running)
+        self.logins = LoginStore(platform)
+        self.terminal = TerminalLogins(platform)
         self.journal = Journal(self.config_dir / "journal.jsonl")
+
+    def usage(self) -> dict[str, Usage]:
+        data = self.platform.claude_data_dir()
+        return per_account(self.registry.accounts, [data, *self.logins.folders()]) if data else {}
 
 
 def desktop_cmd(svc: Services) -> list[str] | None:
@@ -66,7 +75,9 @@ def status_dict(svc: Services) -> dict:
         "platform": svc.platform.name,
         "desktop": asdict(s.desktop),
         "active": asdict(s.active) if s.active else None,
-        "accounts": [{"label": v.label, "uuid": v.short_uuid, "state": v.state, "sessions": v.session_count}
+        "terminal_account": (svc.terminal.account() or "")[:8] or None,
+        "accounts": [{"label": v.label, "uuid": v.short_uuid, "state": v.state, "sessions": v.session_count,
+                      "saved_login": bool(v.account_uuid and svc.logins.saved(v.account_uuid))}
                      for v in s.views],
         "problems": list(s.problems),
         "inside_desktop": svc.platform.runs_inside_desktop(),  # True = switching is refused from this instance
@@ -85,6 +96,8 @@ def main(argv=None) -> int:
     ap.add_argument("--status", action="store_true", help="print detection results as JSON and exit (no GUI)")
     ap.add_argument("--hidden", action="store_true", help="start in the tray without opening the window")
     ap.add_argument("--page", choices=PAGES, help="open the window on this page (also in a running instance)")
+    ap.add_argument("--switch", metavar="NAME", help="switch Claude Desktop to this account (profile name or email); "
+                                                     "for a keyboard shortcut or a script")
     ap.add_argument("--running", action="store_true", help="exit 0 if an instance is running, 3 if not")
     ap.add_argument("--quit", action="store_true", help="ask a running instance to quit (a switch in progress is "
                                                          "cancelled and recorded); exit 3 if none runs")
@@ -132,7 +145,7 @@ def main(argv=None) -> int:
     if a.status:
         print(status_json(svc))
         return 0
-    return run_gui(svc, hidden=a.hidden, page=a.page)
+    return run_gui(svc, hidden=a.hidden or bool(a.switch), page=a.page, switch=a.switch)
 
 
 SOCKET = f"claude-desktop-account-manager-{os.getuid() if hasattr(os, 'getuid') else os.getlogin()}"
@@ -155,7 +168,7 @@ def wait_for_exit(pid: int, seconds: float = 20) -> None:
 
 
 def send_to_instance(message: str, name: str = SOCKET) -> bool:
-    """True if an instance of this app is listening and took the message: "ping", "quit", "show [page]"."""
+    """True if an instance of this app is listening and took the message: "ping", "quit", "show [page]", "switch <name>"."""
     from PySide6.QtNetwork import QLocalSocket
     probe = QLocalSocket()
     probe.connectToServer(name)
@@ -197,8 +210,8 @@ def remove_pidfile(path: Path) -> None:
         pass
 
 
-def listen(name: str, on_show, on_quit=lambda: None):
-    """Accept "show [page]" from later launches (menu launcher, terminal, a key binding) and "quit"."""
+def listen(name: str, on_show, on_quit=lambda: None, on_switch=lambda name: None):
+    """Accept "show [page]", "switch <name>" and "quit" from later launches (menu launcher, terminal, key binding)."""
     from PySide6.QtNetwork import QLocalServer
     QLocalServer.removeServer(name)
     server = QLocalServer()
@@ -213,6 +226,8 @@ def listen(name: str, on_show, on_quit=lambda: None):
             cmd, _, arg = bytes(conn.readAll()).decode(errors="replace").strip().partition(" ")
             if cmd == "show":
                 on_show(arg if arg in PAGES else None)
+            elif cmd == "switch":
+                on_switch(arg)
             elif cmd == "quit":
                 on_quit()
             conn.disconnectFromServer()
@@ -234,7 +249,7 @@ def load_fonts(folder: Path):
     return font
 
 
-def run_gui(svc: Services, hidden: bool = False, page: str | None = None) -> int:
+def run_gui(svc: Services, hidden: bool = False, page: str | None = None, switch: str | None = None) -> int:
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     from PySide6.QtCore import QTimer
     from PySide6.QtGui import QIcon
@@ -251,6 +266,8 @@ def run_gui(svc: Services, hidden: bool = False, page: str | None = None) -> int
     app.setQuitOnLastWindowClosed(False)
     app.setFont(load_fonts(ui / "fonts"))
 
+    if switch and send_to_instance(f"switch {switch}"):
+        return 0
     if ask_running_instance(page=page):
         print("claude-desktop-account-manager is already running: showing its window", file=sys.stderr)
         return 0
@@ -264,7 +281,8 @@ def run_gui(svc: Services, hidden: bool = False, page: str | None = None) -> int
         waited += 1
 
     c = Controller(svc, app.quit, launcher_command)
-    server = listen(SOCKET, lambda p=None: c.show_window(p), lambda: QTimer.singleShot(0, c.quit))
+    server = listen(SOCKET, lambda p=None: c.show_window(p), lambda: QTimer.singleShot(0, c.quit),
+                    lambda name: QTimer.singleShot(0, lambda: c.switch_to(name)))
     pid_path = pidfile()
     write_pidfile(pid_path)
     c.refresh()
@@ -275,6 +293,8 @@ def run_gui(svc: Services, hidden: bool = False, page: str | None = None) -> int
     # Without a tray the window is the only way in, so it always opens.
     if not c.tray_usable() or page or (not hidden and svc.settings.get("show_window_on_startup")):
         c.show_window(page)
+    if switch:
+        QTimer.singleShot(0, lambda: c.switch_to(switch))
     log.info("started %s on %s", __version__, svc.platform.name)
     rc = app.exec()
     server.close()

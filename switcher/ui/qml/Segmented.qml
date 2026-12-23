@@ -7,7 +7,10 @@ Rectangle {
     id: s
     property var options: []
     property string value: ""
+    property string label: ""        // what the choice is about, for screen readers
     signal picked(string v)
+    Accessible.role: Accessible.Grouping
+    Accessible.name: label
     implicitWidth: row.implicitWidth + 4
     implicitHeight: 30
     radius: S.Theme.radius
@@ -29,6 +32,12 @@ Rectangle {
                 border.width: on ? 1 : 0
                 border.color: S.Theme.borderStrong
                 Behavior on color { ColorAnimation { duration: S.Theme.durFast } }
+                activeFocusOnTab: true
+                function pick() { if (!on) s.picked(modelData.value) }
+                Keys.onReturnPressed: pick()
+                Keys.onSpacePressed: pick()
+                Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"
+                            border.width: parent.activeFocus ? 1.5 : 0; border.color: S.Theme.accent }
                 Text {
                     id: label
                     anchors.centerIn: parent
@@ -38,8 +47,10 @@ Rectangle {
                     font.weight: parent.on ? Font.DemiBold : Font.Medium
                 }
                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: if (!parent.on) s.picked(modelData.value) }
+                            onClicked: parent.pick() }
                 Accessible.role: Accessible.RadioButton
+                Accessible.focusable: true
+                Accessible.onPressAction: pick()
                 Accessible.name: modelData.label
                 Accessible.checked: on
             }

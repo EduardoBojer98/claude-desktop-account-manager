@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import os
 import signal
 import subprocess
@@ -11,7 +12,7 @@ from switcher.core.models import DesktopStatus
 from switcher.core.storage import ensure_private_dir
 
 from . import child_env
-from .base import IMPLEMENTED, NOT_IMPLEMENTED, UNVERIFIED, Capability, Platform
+from .base import IMPLEMENTED, Capability, Platform
 
 AUTOSTART_NAME = f"{APP_ID}.desktop"
 
@@ -53,6 +54,7 @@ class LinuxPlatform(Platform):
         self.env = os.environ if env is None else env
         self.proc = proc
         self.hostname = hostname or socket.gethostname()
+        self._children: list[subprocess.Popen] = []
 
     def _xdg_config(self) -> Path:
         v = self.env.get("XDG_CONFIG_HOME")
@@ -68,6 +70,7 @@ class LinuxPlatform(Platform):
 
     def desktop_status(self) -> DesktopStatus:
         """Chromium's SingletonLock -> '<host>-<pid>'. Can outlive a crash, so the pid must be a live claude-desktop."""
+        self._reap()
         lock = self.claude_data_dir() / "SingletonLock"
         try:
             target = os.readlink(lock)
@@ -89,8 +92,12 @@ class LinuxPlatform(Platform):
             return self._no_lock("stale lock")
         return DesktopStatus(True, pid, "running")
 
-    def _desktop_pids(self) -> list[int] | None:
-        """Every process of ours named claude-desktop (main and helpers). None if /proc can't be read."""
+    def _reap(self) -> None:
+        """A Desktop we started stays in /proc as a zombie named claude-desktop until we collect its exit code."""
+        self._children = [c for c in self._children if c.poll() is None]
+
+    def _pids(self, name: str) -> list[int] | None:
+        """Every process of ours with this name. None if /proc can't be read."""
         uid = os.getuid()
         pids = []
         try:
@@ -101,7 +108,7 @@ class LinuxPlatform(Platform):
             if not d.name.isdigit():
                 continue
             try:
-                if (d / "comm").read_text().strip() == "claude-desktop" and d.stat().st_uid == uid:
+                if (d / "comm").read_text().strip() == name and d.stat().st_uid == uid:
                     pids.append(int(d.name))
             except OSError:
                 continue          # exited while we looked
@@ -109,7 +116,7 @@ class LinuxPlatform(Platform):
 
     def _no_lock(self, why: str = "") -> DesktopStatus:
         """No live lock. Desktop counts as closed only when none of its processes (helpers too) are left."""
-        pids = self._desktop_pids()
+        pids = self._pids("claude-desktop")   # main and helpers
         if pids is None:
             return DesktopStatus(None, None, "cannot list processes")
         if pids:
@@ -128,6 +135,9 @@ class LinuxPlatform(Platform):
                     return True
             except OSError:
                 pass
+        return self._descends_from_desktop(pid)
+
+    def _descends_from_desktop(self, pid: int) -> bool:
         for _ in range(64):  # bounded walk up the parent chain
             try:
                 stat = (self.proc / str(pid) / "stat").read_text()
@@ -140,6 +150,28 @@ class LinuxPlatform(Platform):
             if pid <= 1:
                 return False
         return False
+
+    def code_sessions(self) -> int:
+        return sum(self._descends_from_desktop(p) for p in self._pids("claude") or [])
+
+    def terminal_sessions(self) -> int:
+        return sum(not self._descends_from_desktop(p) and not self._own_config_dir(p) for p in self._pids("claude") or [])
+
+    def _own_config_dir(self, pid: int) -> bool:
+        """True if this Claude Code uses another CLAUDE_CONFIG_DIR, so another login (or none, as with local models)."""
+        try:
+            env = (self.proc / str(pid) / "environ").read_bytes().split(b"\0")
+        except OSError:
+            return False
+        v = next((os.fsdecode(e[18:]) for e in env if e.startswith(b"CLAUDE_CONFIG_DIR=")), "")
+        return bool(v) and Path(v).resolve() != (self.home / ".claude").resolve()
+
+    def exchange(self, a: Path, b: Path) -> None:
+        libc = ctypes.CDLL(None, use_errno=True)
+        at_fdcwd, rename_exchange = -100, 2
+        if libc.renameat2(at_fdcwd, os.fsencode(a), at_fdcwd, os.fsencode(b), rename_exchange):
+            e = ctypes.get_errno()
+            raise OSError(e, os.strerror(e), str(a))
 
     def _signal(self, pid: int, sig: int) -> None:
         # Re-check right before signalling: the pid must still be Claude Desktop's main process (not reused).
@@ -155,7 +187,6 @@ class LinuxPlatform(Platform):
         self._signal(pid, signal.SIGKILL)
 
     def launch_desktop(self, command: list[str] | None = None) -> None:
-        self._children = [c for c in getattr(self, "_children", []) if c.poll() is None]  # reap exited ones
         self._children.append(subprocess.Popen(
             command or ["claude-desktop"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, env=child_env()))
@@ -204,10 +235,10 @@ class LinuxPlatform(Platform):
     def capabilities(self) -> dict[str, Capability]:
         return {
             "desktop_detection": Capability(IMPLEMENTED, "SingletonLock + /proc"),
-            "identity": Capability(UNVERIFIED, "config.json lastKnownAccountUuid; sign-out behaviour not yet observed"),
+            "identity": Capability(IMPLEMENTED, "config.json lastKnownAccountUuid and windowSizeWasSignedIn"),
             "tray": Capability(IMPLEMENTED, "StatusNotifierItem via Qt"),
             "autostart": Capability(IMPLEMENTED, "XDG autostart (~/.config/autostart)"),
-            "graceful_quit": Capability(UNVERIFIED, "SIGTERM to the main pid; not yet tried on the real app"),
-            "switching": Capability(UNVERIFIED, "guided; tested with mocks only"),
-            "usage": Capability(NOT_IMPLEMENTED, "Phase 4"),
+            "graceful_quit": Capability(IMPLEMENTED, "SIGTERM to the main pid"),
+            "switching": Capability(IMPLEMENTED, "one data folder per account, exchanged while Desktop is closed"),
+            "usage": Capability(IMPLEMENTED, "plan-usage-history.json, written by Claude Desktop"),
         }

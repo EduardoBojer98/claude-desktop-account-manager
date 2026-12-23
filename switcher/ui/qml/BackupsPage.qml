@@ -9,15 +9,19 @@ S.Page {
     objectName: "backupsPage"
     readonly property var items: backend.backups
     readonly property var ov: backend.overview
-    property var selected: null
+    property var selected: null                 // the backup the details dialog shows
+    property var ticked: []                     // ids ticked for deletion
+    readonly property var chosen: items.filter(b => ticked.indexOf(b.id) >= 0)
     function tone(b) {
-        return b.status === "verified" ? S.Theme.accent : b.status === "checked" ? S.Theme.info
+        return b.status === "verified" ? S.Theme.accentStrong : b.status === "checked" ? S.Theme.info
              : b.status === "incomplete" ? S.Theme.warning : S.Theme.danger
     }
     function glyph(b) { return b.usable ? "verified" : "alert" }
     function accountsText(b) {
         return (b.accounts || []).map(a => a.name + " (" + a.entries + ")").join(", ") || "No sidebar entries"
     }
+    function tick(id, on) { ticked = ticked.filter(x => x !== id).concat(on ? [id] : []) }
+    function show(b) { selected = b; detail.open() }
     function restore(b) {
         ApplicationWindow.window.confirm(
             "Restore the session list from " + b.when + "?",
@@ -31,27 +35,34 @@ S.Page {
                     ApplicationWindow.window.toast(e || "Restored. The previous list was saved as a backup first.",
                                                    e ? "error" : "success") })
     }
-    function remove(b) {
+    function remove(list) {
+        const one = list.length === 1, left = items.filter(b => b.usable && !list.some(x => x.id === b.id)).length
+        const ids = list.map(b => b.id)
         ApplicationWindow.window.confirm(
-            "Delete this backup?",
-            "The backup from " + b.when + " (" + b.kind.toLowerCase() + ") is deleted permanently. Your current "
-            + "session list, conversations and other backups are not affected." + (b.recommended
-            ? "\n\nThis is the recommended backup: the newest one made before a sync." : ""),
-            "Delete backup", true,
-            () => { const e = backend.deleteBackup(b.id)
+            one ? "Delete this backup?" : "Delete " + list.length + " backups?",
+            (one ? "The backup from " + list[0].when + " (" + list[0].kind.toLowerCase() + ") is deleted permanently."
+                 : "These " + list.length + " backups (" + backend.sizeText(list.reduce((n, b) => n + b.bytes, 0))
+                   + ") are deleted permanently.")
+            + " Your current session list and your conversations are not affected."
+            + (left === 0 ? "\n\nNo usable backup is left after this: there is nothing to restore until the next one is made."
+               : list.some(b => b.recommended) ? "\n\nThis includes the recommended backup, the newest one made before a sync." : ""),
+            one ? "Delete backup" : "Delete " + list.length + " backups", true,
+            () => { const e = backend.deleteBackups(ids)
                     detail.close()
-                    ApplicationWindow.window.toast(e || "Backup deleted", e ? "error" : "success") })
+                    ticked = []
+                    ApplicationWindow.window.toast(e || (one ? "Backup deleted" : ids.length + " backups deleted"), e ? "error" : "success") })
     }
 
     Text {
         Layout.fillWidth: true
+        Layout.maximumWidth: 720
         wrapMode: Text.Wrap
         color: S.Theme.textSecondary
         font.pixelSize: S.Theme.fontBody
-        lineHeight: 1.2
-        text: "Before the app adds sessions to Claude Desktop's sidebar, it saves the whole session list here and checks "
-            + "the copy file by file. Conversations in ~/.claude are never changed, so they are not part of a backup. "
-            + "Backups are kept until you delete them."
+        lineHeight: 1.25
+        text: "The app saves the session list here before it changes it, and checks the copy file by file. Automatic backups "
+            + "older than 30 days are deleted, except the 5 newest; the ones you make are kept. Conversations are never "
+            + "changed, so they are not part of a backup."
     }
 
     S.InlineMessage {
@@ -74,64 +85,88 @@ S.Page {
         RowLayout {
             visible: page.items.length > 0
             Layout.fillWidth: true
-            Layout.leftMargin: 10; Layout.rightMargin: 10; Layout.bottomMargin: 8
+            Layout.leftMargin: 8; Layout.rightMargin: 10; Layout.bottomMargin: 4
+            Layout.preferredHeight: 30
             spacing: 12
-            component H: Text { color: S.Theme.muted; font.pixelSize: S.Theme.fontCaption; font.weight: Font.Medium }
-            H { text: "Backup"; Layout.fillWidth: true; Layout.leftMargin: 34 }
+            component H: Text { color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall; visible: page.chosen.length === 0 }
+            S.Check {
+                objectName: "tickAll"
+                value: page.chosen.length === page.items.length
+                partial: page.chosen.length > 0 && !value
+                Accessible.name: "Select all backups"
+                onPicked: (on) => page.ticked = on ? page.items.map(b => b.id) : []
+            }
+            H { text: "Tick backups to delete them"; Layout.fillWidth: true }
             H { text: "Status"; Layout.preferredWidth: 150 }
-            H { text: "Files"; Layout.preferredWidth: 60 }
-            H { text: "Size"; Layout.preferredWidth: 70 }
+            H { text: "Files"; Layout.preferredWidth: 50; horizontalAlignment: Text.AlignRight }
+            H { text: "Size"; Layout.preferredWidth: 70; horizontalAlignment: Text.AlignRight }
+            Text { visible: page.chosen.length > 0; Layout.fillWidth: true; color: S.Theme.text; font.pixelSize: S.Theme.fontBody
+                   font.weight: Font.DemiBold
+                   text: page.chosen.length + " selected, " + backend.sizeText(page.chosen.reduce((n, b) => n + b.bytes, 0)) }
+            S.Btn { visible: page.chosen.length > 0; text: "Clear"; kind: "ghost"; compact: true; onClicked: page.ticked = [] }
+            S.Btn { objectName: "deleteTicked"; visible: page.chosen.length > 0; text: "Delete…"; glyph: "trash"; compact: true
+                    enabled: !backend.busy
+                    onClicked: page.remove(page.chosen) }
         }
         Rectangle { visible: page.items.length > 0; Layout.fillWidth: true; height: 1; color: S.Theme.border }
         Repeater {
             model: page.items
             delegate: Rectangle {
+                id: line
                 required property var modelData
+                readonly property bool on: page.ticked.indexOf(modelData.id) >= 0
                 Layout.fillWidth: true
                 implicitHeight: 56
                 radius: S.Theme.radius
-                color: ma.containsMouse ? S.Theme.hover : "transparent"
+                color: on ? S.Theme.selected : ma.containsMouse ? S.Theme.hover : "transparent"
                 activeFocusOnTab: true
-                Keys.onReturnPressed: { page.selected = modelData; detail.open() }
+                Keys.onReturnPressed: page.show(modelData)
+                Keys.onSpacePressed: page.show(modelData)
+                Keys.onDeletePressed: page.remove([modelData])
                 Accessible.role: Accessible.Button
-                Accessible.name: "Backup " + modelData.when + ", " + modelData.statusLabel
+                Accessible.name: "Backup " + modelData.when + ", " + modelData.kind + ", " + modelData.statusLabel
+                Accessible.focusable: true
+                Accessible.onPressAction: page.show(modelData)
                 Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"
                             border.width: parent.activeFocus ? 1.5 : 0; border.color: S.Theme.accent }
                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: { page.selected = modelData; detail.open() } }
+                            onClicked: page.show(line.modelData) }
                 RowLayout {
-                    anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                    anchors { fill: parent; leftMargin: 8; rightMargin: 10 }
                     spacing: 12
-                    Rectangle {
-                        width: 22; height: 22; radius: 11
-                        color: S.Theme.tint(page.tone(modelData), 0.15)
-                        S.Icon { anchors.centerIn: parent; name: page.glyph(modelData); size: 13; stroke: 2
-                                 color: page.tone(modelData) }
-                    }
+                    S.Check { value: line.on; Accessible.name: "Select backup " + line.modelData.when
+                              onPicked: (on) => page.tick(line.modelData.id, on) }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
                         RowLayout {
                             spacing: 8
-                            Text { text: modelData.when; color: S.Theme.text; font.pixelSize: S.Theme.fontBody
+                            Text { text: line.modelData.when; color: S.Theme.text; font.pixelSize: S.Theme.fontBody
                                    font.weight: Font.DemiBold }
-                            Rectangle {
-                                visible: modelData.recommended
-                                implicitWidth: rl.implicitWidth + 12; implicitHeight: 18; radius: 9
-                                color: S.Theme.tint(S.Theme.accent, 0.16)
-                                Text { id: rl; anchors.centerIn: parent; text: "Recommended"; color: S.Theme.accentStrong
-                                       font.pixelSize: S.Theme.fontCaption; font.weight: Font.Medium }
-                                S.ToolTipText { text: "The newest verified backup made before a sync: the session list as it was before the app last changed it." }
+                            S.Tag {
+                                visible: line.modelData.recommended
+                                text: "Recommended"; tone: S.Theme.accentStrong
+                                HoverHandler { id: over }
+                                S.ToolTipText { visible: over.hovered
+                                                text: "The newest verified backup made before a sync: the session list as it was before the app last changed it." }
                             }
                         }
-                        Text { text: modelData.kind + (modelData.switch ? "  ·  " + modelData.switch : "")
+                        Text { text: line.modelData.kind + (line.modelData.switch ? ": " + line.modelData.switch : "")
                                color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall; elide: Text.ElideRight
                                Layout.fillWidth: true }
                     }
-                    Text { text: modelData.statusLabel; color: page.tone(modelData); font.pixelSize: S.Theme.fontSmall
-                           font.weight: Font.DemiBold; Layout.preferredWidth: 150; elide: Text.ElideRight }
-                    Text { text: modelData.files; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall; Layout.preferredWidth: 60 }
-                    Text { text: modelData.size; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall; Layout.preferredWidth: 70 }
+                    RowLayout {
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: 150
+                        spacing: 6
+                        S.Icon { name: page.glyph(line.modelData); size: 15; color: page.tone(line.modelData) }
+                        Text { text: line.modelData.statusLabel; color: page.tone(line.modelData); font.pixelSize: S.Theme.fontSmall
+                               font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideRight }
+                    }
+                    Text { text: line.modelData.files; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall; Layout.preferredWidth: 50
+                           horizontalAlignment: Text.AlignRight }
+                    Text { text: line.modelData.size; color: S.Theme.muted; font.pixelSize: S.Theme.fontSmall; Layout.preferredWidth: 70
+                           horizontalAlignment: Text.AlignRight }
                 }
             }
         }
@@ -144,6 +179,7 @@ S.Page {
                     onClicked: { const e = backend.backupNow(); ApplicationWindow.window.toast(e || "Backup made and verified", e ? "error" : "success") } }
         }
     }
+    Item { implicitHeight: 16 }
 
     S.Modal {
         id: detail
@@ -162,16 +198,16 @@ S.Page {
         }
         GridLayout {
             Layout.fillWidth: true
-            columns: 2; columnSpacing: 24; rowSpacing: 14
-            S.KeyValue { Layout.fillWidth: true; label: "MADE BY"; value: detail.b.switch || detail.b.note || detail.b.kind || "" }
-            S.KeyValue { Layout.fillWidth: true; label: "SIZE"; value: (detail.b.size || "") + ", " + (detail.b.files || 0) + " files" }
-            S.KeyValue { Layout.fillWidth: true; Layout.columnSpan: 2; label: "SIDEBAR ENTRIES PER ACCOUNT"
+            columns: 2; columnSpacing: 24; rowSpacing: 10
+            S.KeyValue { Layout.fillWidth: true; label: "Made by"; value: detail.b.switch || detail.b.note || detail.b.kind || "" }
+            S.KeyValue { Layout.fillWidth: true; label: "Size"; value: (detail.b.size || "") + ", " + (detail.b.files || 0) + " files" }
+            S.KeyValue { Layout.fillWidth: true; Layout.columnSpan: 2; label: "Sidebar entries per account"
                          value: page.accountsText(detail.b) }
-            S.KeyValue { Layout.fillWidth: true; Layout.columnSpan: 2; label: "LOCATION"; mono: true; copyable: true
+            S.KeyValue { Layout.fillWidth: true; Layout.columnSpan: 2; label: "Location"; mono: true; copyable: true
                          value: detail.b.path || "" }
         }
         footerItems: [
-            S.Btn { text: "Delete…"; glyph: "trash"; kind: "ghost"; onClicked: page.remove(detail.b) },
+            S.Btn { text: "Delete…"; glyph: "trash"; kind: "ghost"; enabled: !backend.busy; onClicked: page.remove([detail.b]) },
             Item { Layout.fillWidth: true },
             S.Btn { text: "Close"; onClicked: detail.close() },
             S.Btn { text: "Restore…"; kind: "primary"; enabled: !!detail.b.usable && !backend.busy

@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import secrets
@@ -28,16 +29,22 @@ from typing import Callable
 
 from switcher import __version__
 
+log = logging.getLogger(__name__)
+
 STORE = "claude-code-sessions"
 ARCHIVE = "sessions.tar.gz"
 MANIFEST = "manifest.json"
 JOURNAL = "restore-in-progress.json"
+RESTORED = "last-restore"      # time in ms: deletions made before it are undone, sync must not repeat them
 FORMAT = 1
 ID_RE = re.compile(r"^\d{8}-\d{6}-[a-z-]+-[0-9a-f]{6}$")
 # Made by version 0.1.0 before manifests existed: one archive, no checksum record.
 LEGACY_RE = re.compile(r"^claude-code-sessions-backup-(\d{8})-(\d{6})\.tar\.gz$")
 KINDS = {"before-sync": "Before session sync", "before-restore": "Safety copy before a restore",
          "manual": "Made by you"}
+
+
+KEEP_DAYS, KEEP_NEWEST = 30, 5     # prune(): older automatic backups go, but never the newest usable ones
 
 
 class BackupError(Exception):
@@ -312,6 +319,27 @@ class BackupStore:
         shutil.rmtree(folder)
         self._cache = {k: v for k, v in self._cache.items() if k[0] != bid}
 
+    def prune(self) -> list[str]:
+        """Delete the automatic backups older than KEEP_DAYS. Kept: the KEEP_NEWEST newest usable ones, those you made
+        yourself, those without a known date, and all of them while a cut-off restore may still need one."""
+        if (self.root / JOURNAL).exists():      # even a damaged note
+            return []
+        items = self.list()
+        keep = {b.id for b in [b for b in items if b.usable and b.kind != "manual"][:KEEP_NEWEST]}
+        gone = []
+        for b in items:
+            if (b.id in keep or b.kind not in ("before-sync", "before-restore") or not b.created
+                    or self.clock() - b.created < KEEP_DAYS * 86400):
+                continue
+            try:
+                self.delete(b.id)
+                gone.append(b.id)
+            except (OSError, BackupError) as e:
+                log.warning("could not delete old backup %s: %s", b.id, e)
+        if gone:
+            log.info("deleted %d backups older than %d days: %s", len(gone), KEEP_DAYS, ", ".join(gone))
+        return gone
+
     # ------------------------------------------------------------------ restore
     def interrupted_restore(self) -> dict | None:
         try:
@@ -319,6 +347,13 @@ class BackupStore:
             return j if isinstance(j, dict) else None
         except (OSError, ValueError):
             return None
+
+    def restored_at(self) -> int:
+        """When a backup was last restored, in ms; 0 if never."""
+        try:
+            return int((self.root / RESTORED).read_text())
+        except (OSError, ValueError):
+            return 0
 
     def _journal(self, **state) -> None:
         self._prepare_root()
@@ -369,6 +404,7 @@ class BackupStore:
                       staging=str(staging), previous=str(previous))
         moved = False
         try:
+            _write_private(self.root / RESTORED, str(int(self.clock() * 1000)).encode())   # first: a cut-off swap counts
             if store.exists():
                 os.rename(store, previous)
                 moved = True

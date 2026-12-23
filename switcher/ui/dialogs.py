@@ -21,8 +21,6 @@ def step_view(op) -> list[dict]:
             status = "failed"
         elif op.state == State.INCONCLUSIVE and s == State.FINAL_VERIFICATION:
             status = "unconfirmed"
-        elif s == State.FINAL_VERIFICATION and op.state == s and op.needs == "confirm_final":
-            status = "asking"
         elif s == op.state:
             status = "current"
         elif op.state == State.CANCELLED and not stopped:

@@ -164,7 +164,8 @@ class Tray(QObject):
             m.addAction(a)
 
         self._header(m, "Usage")
-        self._info(m, usage_summary)
+        for line in usage_summary.splitlines():
+            self._info(m, line)
         self._header(m, "Sessions")
         self._info(m, sync_summary)
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .storage import read_json, write_json
 
-SCHEMA = 4   # 1 = Phase 2/3 (no "schema" key)
+SCHEMA = 5   # 1 = Phase 2/3 (no "schema" key)
 
 NOTIFICATION_KINDS = ("switch_started", "switch_completed", "switch_failed", "auth_required",
                       "sync_completed", "usage_warning", "usage_reset", "account_changed")
@@ -41,9 +41,9 @@ DEFAULTS: dict = {
     "graceful_timeout_s": 30,
     "sign_in_timeout_s": 600,
     "launch_timeout_s": 60,
-    "final_confirm_timeout_s": 900,
     "desktop_command": "",            # empty = the platform default (Linux: claude-desktop)
     "sync_sessions": True,
+    "switch_terminal": True,          # the login of Claude Code outside Desktop follows the switch
     "open_desktop_after_switch": True,
     # integration / advanced
     "debug_logging": False,
@@ -53,7 +53,7 @@ DEFAULTS: dict = {
 
 LIMITS = {
     "graceful_timeout_s": (5, 600), "sign_in_timeout_s": (60, 3600), "launch_timeout_s": (10, 600),
-    "final_confirm_timeout_s": (60, 7200), "log_retention": (1, 20),
+    "log_retention": (1, 20),
 }
 CHOICES = {
     "theme": ("dark", "light", "system"),
@@ -105,6 +105,11 @@ def migrate(data: dict) -> tuple[dict, bool]:
         # v4: the app has a fixed name (Claude Desktop Account Manager); the "Application name" setting is gone.
         data.pop("app_display_name", None)
         data["schema"] = 4
+        changed = True
+    if version < 5:
+        # v5: the app reads the sign-in state from Claude Desktop, so it no longer waits for your answer.
+        data.pop("final_confirm_timeout_s", None)
+        data["schema"] = 5
         changed = True
     return data, changed
 

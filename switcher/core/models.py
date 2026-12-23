@@ -21,6 +21,7 @@ class Identity:
     """Who Claude Desktop says is signed in. UUIDs only: Desktop exposes no email or plan."""
     account_uuid: str
     org_uuid: str | None = None
+    signed_in: bool | None = None   # Desktop's own record; None = not recorded
 
 
 @dataclass(frozen=True)
@@ -110,14 +111,22 @@ class SyncResult:
     reason: str = ""
     error_code: str | None = None
     would_copy: int = 0
+    would_change: int = 0      # archive changes and deletions
     copied: int = 0
-    skipped: int = 0           # entries the tool could not copy (it reports each)
+    archived: int = 0          # entries archived or unarchived, as in the other account
+    removed: int = 0           # sessions deleted in one account, removed from all lists
+    skipped: int = 0           # entries that could not be synced (each one is logged)
     backup: str | None = None   # backup id (Backups page)
 
     def summary(self) -> str:
         if self.status == "done":
             s = f"Synced {self.copied} session{'s' if self.copied != 1 else ''}"
-            return s + (f", {self.skipped} could not be copied" if self.skipped else "")
+            if self.archived:
+                s += f", {self.archived} archive change{'s' if self.archived != 1 else ''}"
+            if self.removed:
+                s += f", {self.removed} deleted"
+            return s + (f", {self.skipped} could not be synced" if self.skipped else "")
         if self.status == "preview":
-            return f"{self.would_copy} session{'s' if self.would_copy != 1 else ''} to sync"
+            n = self.would_copy + self.would_change
+            return f"{n} session{'s' if n != 1 else ''} to sync"
         return f"Sync {self.status}: {self.reason}"

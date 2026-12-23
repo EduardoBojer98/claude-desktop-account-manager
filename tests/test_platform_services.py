@@ -137,6 +137,22 @@ class LinuxLifecycle(unittest.TestCase):
         self.p.request_quit(self.proc.pid)
         self.assertEqual(self.proc.wait(5), -15, "SIGTERM, not SIGKILL")
 
+    def test_a_desktop_we_started_counts_as_closed_once_it_exits(self):
+        """It stays in /proc as a zombie until its exit code is collected: the second switch used to hang on it."""
+        import time
+        (self.p.claude_data_dir() / "SingletonLock").unlink()
+        self.proc.kill()
+        self.proc.wait()
+        self.p.launch_desktop([str(self.root / "claude-desktop"), "0.1"])
+        self.assertIsNot(self.p.desktop_status().running, None)
+        pid = self.p._children[0].pid
+        for _ in range(60):
+            if open(f"/proc/{pid}/stat").read().split()[2] == "Z":
+                break
+            time.sleep(0.05)
+        self.p.desktop_status()
+        self.assertFalse(os.path.exists(f"/proc/{pid}"))
+
     def test_force_quit(self):
         self.p.force_quit(self.proc.pid)
         self.assertEqual(self.proc.wait(5), -9)
@@ -173,6 +189,15 @@ class InsideDesktop(unittest.TestCase):
         self.assertFalse(p.runs_inside_desktop(70))
         self.assertFalse(p.runs_inside_desktop(999))
         self.assertIsInstance(LinuxPlatform().runs_inside_desktop(), bool)
+        for pid, comm in ((40, "claude"), (60, "claude")):
+            (proc / str(pid) / "comm").write_text(comm + "\n")
+        self.assertEqual(p.code_sessions(), 1, "a claude in a terminal outside Desktop is not counted")
+        self.assertEqual(p.terminal_sessions(), 1)
+        env = proc / "60" / "environ"
+        env.write_bytes(b"A=1\0CLAUDE_CONFIG_DIR=" + str(root / ".claude").encode() + b"\0")
+        self.assertEqual(p.terminal_sessions(), 1, "the default folder, named explicitly")
+        env.write_bytes(b"A=1\0CLAUDE_CONFIG_DIR=" + str(root / ".claude-local").encode() + b"\0")
+        self.assertEqual(p.terminal_sessions(), 0, "its own config folder: it can't touch the login")
 
     def test_same_systemd_scope_as_desktop(self):
         root = tmpdir(self)

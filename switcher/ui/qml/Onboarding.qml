@@ -14,16 +14,16 @@ S.Modal {
               + "using from Desktop's own local files, so a profile is linked to the real account only when Desktop reports it.",
           points: ["Profiles are yours to change; the account identity always comes from Claude Desktop.",
                    "Usage is shown only when a reliable source exists. Nothing is estimated."] },
-        { glyph: "swap", title: "You sign in, the app does the rest",
-          text: "Claude Desktop has no supported way for another app to change its account, so you sign out and "
-              + "sign in yourself. The app waits, checks it is the account you chose, then closes and reopens Desktop.",
-          points: ["Closing Claude Desktop ends the Code-tab sessions open in it.",
+        { glyph: "swap", title: "Sign in once, then switch in one click",
+          text: "Each account gets its own Claude Desktop data folder. A switch closes Desktop, puts the other "
+              + "account's folder in place and reopens it. The first time, you sign in yourself; after that the login is kept.",
+          points: ["Closing Claude Desktop ends the Code-tab sessions open in it. You are asked first if any are open.",
                    "Nothing is forced: you are asked before Desktop is ever force-closed.",
-                   "At the end you confirm what Desktop shows. The app never claims a sign-in it can't see."] },
+                   "Don't sign out to change account: that ends the saved login. Use Switch instead."] },
         { glyph: "backup", title: "Your sessions stay safe",
-          text: "After a switch, the other account's sessions are added to Desktop's sidebar. Before that, the whole "
+          text: "After a switch, Desktop's sidebar shows the sessions of all your accounts. Before that, the whole "
               + "session list is saved and checked file by file.",
-          points: ["Existing entries are never changed or deleted; conversations in ~/.claude are never touched.",
+          points: ["Archiving or deleting a session in one account applies to the others. Conversations in ~/.claude are never touched.",
                    "Every backup can be inspected and restored from the Backups page."] }
     ]
     readonly property var cur: steps[step]

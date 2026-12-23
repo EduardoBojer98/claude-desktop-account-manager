@@ -7,6 +7,9 @@ import "." as S
 Switch {
     id: t
     property bool value: false
+    property string label: ""
+    Accessible.name: label
+    Keys.onReturnPressed: t.click()
     signal toggledTo(bool on)
     checked: value
     padding: 0
@@ -18,10 +21,9 @@ Switch {
         x: 0; y: 0
         implicitWidth: 34; implicitHeight: 20
         radius: 10
-        color: t.checked ? S.Theme.accent : S.Theme.borderStrong
-        opacity: t.enabled ? 1 : 0.45
-        border.width: t.visualFocus ? 2 : 0
-        border.color: S.Theme.text
+        color: t.checked ? S.Theme.accent : S.Theme.dark ? "#6B6F76" : "#8A8D92"     // off: still 3:1 on the page
+        Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 13; color: "transparent"
+                    visible: t.visualFocus; border.width: 1.5; border.color: S.Theme.accent }
         Behavior on color { ColorAnimation { duration: S.Theme.durFast } }
         Rectangle {
             width: 14; height: 14; radius: 7

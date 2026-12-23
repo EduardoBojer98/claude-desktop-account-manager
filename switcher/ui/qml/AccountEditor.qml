@@ -120,8 +120,15 @@ S.Modal {
                 S.Icon { visible: parent.isCustom; anchors.centerIn: parent; name: "plus"; size: 13; color: S.Theme.muted }
                 Rectangle { anchors.fill: parent; anchors.margins: -3; radius: width / 2; color: "transparent"
                             border.width: 2; border.color: S.Theme.text; visible: parent.on }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: parent.isCustom ? colorDialog.open() : ed.fColor = parent.modelData }
+                function pick() { if (isCustom) colorDialog.open(); else ed.fColor = modelData }
+                activeFocusOnTab: true
+                Keys.onReturnPressed: pick()
+                Keys.onSpacePressed: pick()
+                Rectangle { anchors.fill: parent; anchors.margins: -5; radius: width / 2; color: "transparent"
+                            border.width: 1.5; border.color: S.Theme.accent; visible: parent.activeFocus }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.pick() }
+                Accessible.focusable: true
+                Accessible.onPressAction: pick()
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: isAuto ? "Automatic colour" : isCustom ? "Custom colour" : modelData
                 Accessible.checked: on
@@ -151,7 +158,15 @@ S.Modal {
                 Text { visible: parent.modelData.length === 0; anchors.centerIn: parent; text: "Aa"; color: S.Theme.textSecondary
                        font.pixelSize: S.Theme.fontSmall; font.weight: Font.DemiBold }
                 MouseArea { id: iconMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: ed.fIcon = parent.modelData }
+                            onClicked: parent.pick() }
+                function pick() { ed.fIcon = modelData }
+                activeFocusOnTab: true
+                Keys.onReturnPressed: pick()
+                Keys.onSpacePressed: pick()
+                Rectangle { anchors.fill: parent; anchors.margins: -2; radius: S.Theme.radius + 2; color: "transparent"
+                            border.width: 1.5; border.color: S.Theme.accent; visible: parent.activeFocus }
+                Accessible.focusable: true
+                Accessible.onPressAction: pick()
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData.length ? modelData : "Initials"
                 Accessible.checked: on
@@ -166,9 +181,9 @@ S.Modal {
         Layout.fillWidth: true
         columns: 2
         columnSpacing: 16; rowSpacing: 8
-        S.KeyValue { Layout.fillWidth: true; label: "ACCOUNT UUID"; mono: true; copyable: true
+        S.KeyValue { Layout.fillWidth: true; label: "Account UUID"; mono: true; copyable: true
                      value: ed.account ? ed.account.uuid : ""; placeholder: "Not linked yet" }
-        S.KeyValue { Layout.fillWidth: true; label: "ORGANIZATION UUID"; mono: true; copyable: true
+        S.KeyValue { Layout.fillWidth: true; label: "Organization UUID"; mono: true; copyable: true
                      value: ed.account ? ed.account.orgUuid : ""; placeholder: "Not reported yet" }
     }
     Text {
