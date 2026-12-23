@@ -22,7 +22,9 @@ a = Analysis(
 # Use the system's C++ runtime, as AppImages usually do: the system's graphics drivers load into this process and
 # need a runtime at least as new as their own (Arch's Mesa failed to load with Ubuntu 22.04's, so no window).
 # Any system new enough for the build's glibc has a runtime at least as new as the build machine's.
-SYSTEM_LIBS = ("libstdc++.so.6", "libgcc_s.so.1")
+# libxkbcommon and libxkbcommon-x11 share private structures, so both must come from the same system: Ubuntu 22.04's
+# with Arch's aborted at start on X11. Every system whose X11 or Wayland session can run Qt has them.
+SYSTEM_LIBS = ("libstdc++.so.6", "libgcc_s.so.1", "libxkbcommon.so.0", "libxkbcommon-x11.so.0")
 a.binaries = [b for b in a.binaries if Path(b[0]).name not in SYSTEM_LIBS]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=name, console=False,

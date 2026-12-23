@@ -14,6 +14,7 @@
    - runs the tests and lint;
    - checks that the tag matches `__version__`;
    - builds the AppImage on Ubuntu 22.04 with pinned tools (PySide6, PyInstaller, appimagetool by SHA-256);
+   - opens the AppImage's window on a virtual X11 display in an Arch Linux container (`packaging/appimage/check-x11.sh`);
    - writes `Claude-Desktop-Account-Manager-<version>-x86_64.AppImage.sha256`, attests the build (GitHub artifact attestation), and
      creates a **draft** release with both files.
 3. The maintainer downloads the draft's AppImage, checks it against its `.sha256`, tests it in an isolated

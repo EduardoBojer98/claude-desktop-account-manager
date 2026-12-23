@@ -34,7 +34,7 @@ jobs:
       - name: Lint
         run: |
           .venv/bin/python -m pyflakes switcher tests packaging scripts/build-icons.py
-          bash -n scripts/install-linux.sh packaging/appimage/build.sh bin/claude-desktop-account-manager
+          bash -n scripts/install-linux.sh packaging/appimage/build.sh packaging/appimage/check-x11.sh bin/claude-desktop-account-manager
           sh -n packaging/appimage/AppRun
       - name: Tests
         env:
@@ -82,6 +82,14 @@ jobs:
           f="dist/Claude-Desktop-Account-Manager-${{ steps.version.outputs.version }}-x86_64.AppImage"
           [ "$("$f" --version)" = "${{ steps.version.outputs.version }}" ]
           HOME="$RUNNER_TEMP/home" "$f" --status > /dev/null
+      # On Arch, not on the runner: mixing the build system's libraries with newer ones is what breaks the window.
+      - name: Window opens on X11 (Arch Linux)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" archlinux:latest bash -euc '
+            pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xauth xorg-xwininfo libxkbcommon-x11 xcb-util-cursor \
+              xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil mesa fontconfig glib2 dbus > /dev/null
+            /src/packaging/appimage/check-x11.sh "/src/dist/Claude-Desktop-Account-Manager-$1-x86_64.AppImage"
+          ' check "${{ steps.version.outputs.version }}"
       - name: Checksum
         working-directory: dist
         run: |
