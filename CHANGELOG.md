@@ -3,7 +3,7 @@
 All notable changes to Claude Desktop Account Manager (called Duolune in 0.1.0). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/).
 
-## [0.3.0] - unreleased
+## [0.3.0] - 2026-12-23
 
 ### Added
 - **One-click switching.** Each account keeps its own Claude Desktop data folder, so you sign in to it once. A
