@@ -3,7 +3,7 @@
 All notable changes to Claude Desktop Account Manager (called Duolune in 0.1.0). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/).
 
-## [0.3.1] - unreleased
+## [0.3.1] - 2026-12-23
 
 ### Fixed
 - The AppImage aborted at start on X11 on distributions with a newer libxkbcommon than Ubuntu's, such as Arch Linux

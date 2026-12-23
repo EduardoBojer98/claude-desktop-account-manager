@@ -29,7 +29,7 @@ Claude Desktop Account Manager (Account Manager for short) is a desktop companio
 how many. It keeps a profile for each account, shows which one Claude Desktop is on, walks you through switching, brings your Claude Code
 sessions along, and makes a verified backup before it changes anything.
 
-**Version 0.3.0** · **Linux** (tested on Arch Linux with Hyprland and Quickshell) · Windows and macOS are not
+**Version 0.3.1** · **Linux** (tested on Arch Linux with Hyprland and Quickshell) · Windows and macOS are not
 supported.
 
 > Claude Desktop Account Manager is an independent project. It is not affiliated with, endorsed by or supported by Anthropic.
